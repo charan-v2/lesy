@@ -1,3 +1,10 @@
+import {
+  declared,
+  localLink,
+  type Chapter,
+  type Targets,
+  type Location,
+} from "./navigation";
 import { ZipReader, Uint8ArrayReader, TextWriter } from "@zip.js/zip.js";
 import { SaxesParser } from "saxes";
 
@@ -7,7 +14,7 @@ export type Passage = {
   heading: boolean;
   text: string;
 };
-export type Book = { title: string; passages: Passage[] };
+export type Book = { title: string; passages: Passage[]; contents?: Chapter[] };
 export function words(text: string) {
   return Array.from(
     new Intl.Segmenter("de", { granularity: "word" }).segment(text),
@@ -17,6 +24,10 @@ export function words(text: string) {
 // Parse as data only. No book nodes, URLs or styles enter the browser DOM.
 function parse(xml: string) {
   const parser = new SaxesParser();
+  const anchors = new Map<string, Location>();
+  let nav = "",
+    ncx = "",
+    toc = "";
   const items = new Map<string, string>(),
     order: string[] = [],
     blocks: { heading: boolean; text: string }[] = [];
@@ -43,19 +54,34 @@ function parse(xml: string) {
       return;
     }
     if (name === "rootfile" && !path) path = a["full-path"];
-    if (name === "item") items.set(a.id, a.href);
+    if (name === "item") {
+      items.set(a.id, a.href);
+      if (a.properties?.split(/\s+/).includes("nav")) nav = a.href;
+      if (a["media-type"] === "application/x-dtbncx+xml") ncx = a.href;
+    }
+    if (name === "spine") toc = a.toc;
     if (name === "itemref") order.push(a.idref);
     if (name === "dc:title") inTitle = true;
     if (name === "body") body = true;
-    if (body && name === "br") buffer += " ";
+    if (body && name === "br" && !buffer.endsWith(" ")) buffer += " ";
     if (body && boundary.test(name)) {
       flush();
       heading = name.startsWith("h");
     }
+    const id = a.id ?? a["xml:id"] ?? (name === "a" ? a.name : undefined);
+    if (body && id && !anchors.has(id) && anchors.size < 50000) {
+      anchors.set(id, {
+        block: blocks.length,
+        offset: buffer.trimStart().length,
+      });
+    }
   });
   function append(value: string) {
     if (!skip) {
-      if (body) buffer += value;
+      if (body) {
+        const chunk = value.replace(/\s+/gu, " ");
+        buffer += buffer.endsWith(" ") ? chunk.trimStart() : chunk;
+      }
       if (inTitle) title += value;
     }
   }
@@ -74,7 +100,16 @@ function parse(xml: string) {
     if (name === "body") body = false;
   });
   parser.write(xml).close();
-  return { path, title, items, order, blocks };
+  return {
+    path,
+    title,
+    items,
+    order,
+    blocks,
+    anchors,
+    nav,
+    ncx: items.get(toc) ?? ncx,
+  };
 }
 
 export class BookError extends Error {}
@@ -107,17 +142,36 @@ export async function openBook(file: Blob): Promise<Book> {
     }
     if ((await read("mimetype")) !== "application/epub+zip") throw Error();
     const { path } = parse(await read("META-INF/container.xml"));
-    const { title, items, order } = parse(await read(path));
+    const { title, items, order, nav, ncx } = parse(await read(path));
     const passages: Passage[] = [];
+    const targets: Targets = new Map();
     let length = 0;
     for (const [spine, id] of order.entries()) {
       const href = items.get(id);
       if (!href) throw Error();
-      const url = new URL(href, new URL(path, "https://book.invalid/"));
-      if (url.origin !== "https://book.invalid") throw Error();
-      const { blocks } = parse(
-        await read(decodeURIComponent(url.pathname.slice(1))),
-      );
+      const filePath = localLink(path, href).path;
+      let chapter;
+      try {
+        chapter = parse(await read(filePath));
+      } catch (error) {
+        if (href === nav) continue;
+        throw error;
+      }
+      const { blocks, anchors } = chapter;
+      if (blocks.length && !targets.has(filePath)) {
+        const start = passages.length;
+        const points = new Map<string, Location>([
+          ["", { block: start, offset: 0 }],
+        ]);
+        for (const [id, point] of anchors) {
+          if (point.block < blocks.length)
+            points.set(id, {
+              block: start + point.block,
+              offset: point.offset,
+            });
+        }
+        targets.set(filePath, points);
+      }
       for (const [paragraph, block] of blocks.entries()) {
         length += block.text.length;
         if (length > 500000 || passages.length >= 10000)
@@ -126,7 +180,18 @@ export async function openBook(file: Blob): Promise<Book> {
       }
     }
     if (!passages.length) throw Error();
-    return { title: title.trim() || "Untitled", passages };
+    let contents: Chapter[] = [];
+    for (const href of [nav, ncx]) {
+      if (!href) continue;
+      try {
+        const file = localLink(path, href).path;
+        contents = declared(await read(file), href === ncx, file, targets);
+        if (contents.length) break;
+      } catch {
+        /* Optional navigation can be missing or malformed. */
+      }
+    }
+    return { title: title.trim() || "Untitled", passages, contents };
   } finally {
     await zip.close();
   }

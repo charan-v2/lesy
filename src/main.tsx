@@ -1,3 +1,4 @@
+import { Contents, outline } from "./Contents";
 import { Imported } from "./Imported";
 import { Home } from "./Home";
 import { mark, sample, type Item } from "./library";
@@ -18,13 +19,7 @@ function App() {
   if (!current) return <Home open={open} />;
   return (
     <main>
-      <header className="reader-head">
-        <button aria-label="Lesy library" onClick={() => open(undefined)}>
-          <strong>Lesy</strong>
-        </button>
-        <div>{current.book.title}</div>
-      </header>
-      <Reader {...current} />
+      <Reader {...current} home={() => open(undefined)} />
     </main>
   );
 }
@@ -63,7 +58,22 @@ function hit(target: HTMLElement, book: Book, whole: boolean) {
   return { whole, passage, start, end: start + target.innerText.length };
 }
 
-function Reader({ book, item }: { book: Book; item: Item }) {
+function Reader({
+  book,
+  item,
+  home,
+}: {
+  book: Book;
+  item: Item;
+  home: () => void;
+}) {
+  const [list, setList] = useState<ReturnType<typeof outline>>();
+  useLayoutEffect(() => {
+    if (!list) return;
+    const sheet = dialog.current!;
+    sheet.showModal();
+    sheet.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [list]);
   const isSample = item.id === sample.id;
   const anchor = useRef(item.word);
   const [failed, setFailed] = useState(false);
@@ -92,30 +102,30 @@ function Reader({ book, item }: { book: Book; item: Item }) {
     active.current = null;
     previous.current = null;
   }
+  function position(word: number) {
+    const box = frame.current!,
+      root = flow.current!;
+    const width = root.getBoundingClientRect().width;
+    if (!box.clientWidth || !width) return;
+    const target = root.querySelectorAll<HTMLElement>("[data-start]")[word];
+    const offset = target
+      ? target.getBoundingClientRect().left - root.getBoundingClientRect().left
+      : 0;
+    const pages = Math.max(1, Math.round(root.scrollWidth / width));
+    setCount(pages);
+    setPage(
+      Math.max(0, Math.min(Math.floor((offset + 0.5) / width), pages - 1)),
+    );
+  }
+  function jump(word: number) {
+    save(word);
+    position(word);
+    dialog.current!.close();
+  }
   useLayoutEffect(() => {
     const box = frame.current!;
     save(item.word);
-    const observer = new ResizeObserver(() => {
-      if (!box.clientWidth) return;
-      const root = flow.current!;
-      const target =
-        root.querySelectorAll<HTMLElement>("[data-start]")[anchor.current];
-      const offset = target
-        ? target.getBoundingClientRect().left -
-          root.getBoundingClientRect().left
-        : 0;
-      const pages = Math.max(
-        1,
-        Math.round(flow.current!.scrollWidth / box.clientWidth),
-      );
-      setCount(pages);
-      setPage(
-        Math.max(
-          0,
-          Math.min(Math.floor((offset + 0.5) / box.clientWidth), pages - 1),
-        ),
-      );
-    });
+    const observer = new ResizeObserver(() => position(anchor.current));
     observer.observe(box);
     function multi(e: globalThis.PointerEvent) {
       if (!e.isPrimary) cancel();
@@ -234,6 +244,34 @@ function Reader({ book, item }: { book: Book; item: Item }) {
   }
   return (
     <>
+      <header className="reader-head">
+        <button aria-label="Lesy library" onClick={home}>
+          <strong>Lesy</strong>
+        </button>
+        <div>{book.title}</div>
+        <button
+          className="toc-button"
+          aria-label="Table of contents"
+          aria-haspopup="dialog"
+          onClick={() => {
+            cancel();
+            setList(outline(book, flow.current!, anchor.current));
+          }}
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5" />
+          </svg>
+        </button>
+      </header>
       {failed && (
         <aside role="alert">Couldn’t save your place on this device.</aside>
       )}
@@ -273,10 +311,13 @@ function Reader({ book, item }: { book: Book; item: Item }) {
         </button>
       </footer>
       <dialog
-        aria-label="Reading companion"
-        className={selection?.whole ? "paragraph-sheet" : ""}
+        aria-label={list ? "Table of contents" : "Reading companion"}
+        className={
+          list ? "toc-sheet" : selection?.whole ? "paragraph-sheet" : ""
+        }
         ref={dialog}
         onClose={() => {
+          setList(undefined);
           select(undefined);
           flow.current?.focus({ preventScroll: true });
         }}
@@ -296,11 +337,13 @@ function Reader({ book, item }: { book: Book; item: Item }) {
             }}
           />
           <header>
-            {isSample
-              ? selection?.whole
-                ? "Paragraph · Sample"
-                : "Word · Sample"
-              : "Your selection"}
+            {list
+              ? "Contents"
+              : isSample
+                ? selection?.whole
+                  ? "Paragraph · Sample"
+                  : "Word · Sample"
+                : "Your selection"}
             <button
               className="close"
               aria-label="Close"
@@ -322,6 +365,7 @@ function Reader({ book, item }: { book: Book; item: Item }) {
               </svg>
             </button>
           </header>
+          {list && <Contents list={list} jump={jump} />}
           {selection && !isSample && (
             <Imported
               key={[

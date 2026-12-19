@@ -15,6 +15,10 @@ npm run dev
 
 Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
 
+Tap the list icon at top right for **Table of contents**. The checkmark identifies the section containing your saved word. Choose a chapter or subsection to jump to its page. Lesy reads EPUB 3 navigation first, then EPUB 2 NCX, then falls back to headings and spine chapters.
+
+Existing imports retain their saved words and get the fallback list. Their original navigation files were never stored. Import the original EPUB again for publisher links. This creates a separate entry starting at the beginning and preserves the old one. Library storage is specific to the browser and origin, so a different preview hostname has a separate shelf.
+
 Double-tap a word for a German note where available. Tap **English** for the gloss. Try either “stieg” or “ein” in the train sentence.
 
 Hold a paragraph for **Vocab**, **Hints** and **Translation**. The **Paragraph** button opens the first visible block. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
@@ -37,6 +41,16 @@ For live use on a trusted single-user machine, supply `OPENAI_API_KEY` and `LESY
 
 The server serves only the build on loopback, checks Host, Origin and mode, and limits requests to two simultaneous and twelve per minute. Production and Vercel environments disable the provider. Do not forward this port or expose this server publicly. Hosted use requires authenticated access and per-user spending controls. No model key belongs in a browser, screenshot or log.
 
+## Private preview and live pilot requirements
+
+A build with the system variable `VERCEL_ENV=preview` uses only browser-local fixtures for imports. It never contacts the help endpoint. To check it, import `public/sample.epub` from Files and hold “Er stieg in den Zug ein.” The only other supported paragraph is “Der Preis stieg um ein Prozent.” Only the prepared terms within these sentences show word help. Other selections explain that live help is disabled. The built-in sample remains unchanged.
+
+A future private live pilot requires separate implementation and approval. Setting a key alone cannot enable it.
+
+1. Add a same-origin Node function for GET and POST at `/api/help`. Share the input, target and output validators and server-only Responses adapter. The local HTTP server is not a Vercel Function. Replace the unconditional preview fixture path with an explicit pilot gate and keep production disabled.
+2. Protect the preview with Vercel Authentication and require a verified, allowlisted user session in the function. Reject unauthenticated requests, wrong origins, unsupported methods, oversized inputs and missing opt-in. Disable caching and passage logging. Require durable per-user quotas, concurrency controls and a hard aggregate spend limit before provider calls.
+3. After cost approval, configure a dedicated project credential as a sensitive server-side `OPENAI_API_KEY`, a Structured Outputs model in `LESY_MODEL`, and an explicit pilot flag scoped to Preview and this branch only. Never expose credentials via client variables. Keep per-request disclosure and consent. Confirm denial paths and the spending cutoff with a fake provider before any live test.
+
 ## Checks
 
 ```sh
@@ -45,6 +59,7 @@ npm run typecheck
 npm test
 npx playwright install chromium
 npm run e2e
+LESY_TEST_PREVIEW=1 npm run e2e
 ```
 
 Stop the dev server before Playwright starts its own. With an installed Chromium, skip the browser download and use `CHROMIUM_PATH=/usr/bin/chromium npm run e2e`.

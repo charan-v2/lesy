@@ -10,5 +10,11 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "tests", "playwright.config.ts"]
+  "include": [
+    "src",
+    "server",
+    "tests",
+    "playwright.config.ts",
+    "vite.config.ts"
+  ]
 }

@@ -355,3 +355,46 @@ article .selected .prose {
   padding: 8px 0;
   color: #873321;
 }
+.reader-head .toc-button {
+  justify-self: end;
+  display: grid;
+  place-items: center;
+}
+.toc-sheet {
+  max-height: 80dvh;
+}
+.toc-sheet[open] > div {
+  max-height: calc(80dvh - max(16px, env(safe-area-inset-bottom)));
+}
+.toc-sheet header {
+  font:
+    bold 25px Georgia,
+    serif;
+}
+.chapters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px;
+  text-align: left;
+  border-radius: 0;
+  border-top: 1px solid #dfe3da;
+  background: transparent;
+  font:
+    18px/1.35 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.chapters button[aria-current] {
+  color: #164f40;
+  background: #e3ede4;
+  border-radius: 12px;
+  font-weight: bold;
+  border-color: transparent;
+}
+.chapters button:focus-visible {
+  outline-offset: -3px;
+}

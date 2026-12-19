@@ -1,3 +1,4 @@
+import { demo } from "./demo";
 import { useEffect, useState } from "react";
 import { limit, target, validate, type Answer, type Query } from "./help";
 import type { Passage } from "./reader";
@@ -48,6 +49,41 @@ function ask(passage: Passage, q: Query, mode: Mode) {
 }
 
 export function Imported({ selection }: { selection: Selection }) {
+  if (import.meta.env.LESY_PREVIEW) {
+    const { whole, passage, start, end } = selection;
+    const q = {
+      paragraph: passage.text,
+      selection: whole ? null : { start, end },
+    };
+    const text = q.paragraph.slice(start, end);
+    const fixture = q.paragraph.length <= limit ? demo(q) : null;
+    if (fixture)
+      return (
+        <>
+          <small className="source">
+            Preview demo · Prepared example, no AI
+          </small>
+          <Companion
+            index={-1}
+            whole={whole}
+            text={text}
+            answer={validate(q, fixture)}
+          />
+        </>
+      );
+    return (
+      <div className="content">
+        <div className="notice">
+          Live help isn’t enabled on this preview. There’s no prepared example
+          for this selection. Try the built-in sample for reading notes.
+        </div>
+        <p lang="de">{text}</p>
+      </div>
+    );
+  }
+  return <RequestHelp selection={selection} />;
+}
+function RequestHelp({ selection }: { selection: Selection }) {
   const { passage, whole, start, end } = selection;
   const paragraph = passage.text;
   const text = paragraph.slice(start, end);
@@ -120,8 +156,8 @@ export function Imported({ selection }: { selection: Selection }) {
         <div role="status">Checking availability…</div>
       ) : mode === "off" ? (
         <div>
-          Online help is off. Prepared notes are available in the built-in
-          sample.
+          Live help isn’t enabled here. Prepared notes are available in the
+          built-in sample.
         </div>
       ) : (
         <>
