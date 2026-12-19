@@ -25,9 +25,9 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await lights.nth(1).tap();
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
-  await expect(dialog).toContainText("only in the built-in sample");
+  await expect(dialog).toContainText("Local demo");
   await expect(dialog.getByText("Vocab")).toHaveCount(0);
-  await expect(dialog.locator("p")).toHaveText("Licht");
+  await expect(dialog.locator(".excerpt")).toHaveText("Licht");
   await expect(lights.first()).not.toHaveClass(/selected/);
   await expect(lights.nth(1)).toHaveClass(/selected/);
   await page.getByRole("button", { name: "Close" }).tap();

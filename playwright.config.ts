@@ -11,7 +11,8 @@ export default defineConfig({
   },
   webServer: {
     gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
-    command: "npm run dev -- --host 127.0.0.1 --strictPort",
+    command: "npm run reader",
+    env: { LESY_MODE: "demo" },
     url: "http://127.0.0.1:5173",
   },
 });

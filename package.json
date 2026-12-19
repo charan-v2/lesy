@@ -7,14 +7,18 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "reader": "npm run build && node server/index.ts"
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.27.0",
     "idb": "^8.0.4",
+    "openai": "^7.79.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "saxes": "^6.0.0"
+    "saxes": "^6.0.0",
+    "sirv": "^3.0.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

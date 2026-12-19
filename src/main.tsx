@@ -1,3 +1,4 @@
+import { Imported } from "./Imported";
 import { Home } from "./Home";
 import { mark, sample, type Item } from "./library";
 import { Companion } from "./Companion";
@@ -273,7 +274,7 @@ function Reader({ book, item }: { book: Book; item: Item }) {
       </footer>
       <dialog
         aria-label="Reading companion"
-        className={isSample && selection?.whole ? "paragraph-sheet" : ""}
+        className={selection?.whole ? "paragraph-sheet" : ""}
         ref={dialog}
         onClose={() => {
           select(undefined);
@@ -297,8 +298,8 @@ function Reader({ book, item }: { book: Book; item: Item }) {
           <header>
             {isSample
               ? selection?.whole
-                ? "Paragraph"
-                : "Word"
+                ? "Paragraph · Sample"
+                : "Word · Sample"
               : "Your selection"}
             <button
               className="close"
@@ -321,9 +322,21 @@ function Reader({ book, item }: { book: Book; item: Item }) {
               </svg>
             </button>
           </header>
-          {selection && (
+          {selection && !isSample && (
+            <Imported
+              key={[
+                selection.passage.spine,
+                selection.passage.paragraph,
+                selection.whole,
+                selection.start,
+                selection.end,
+              ].join(":")}
+              selection={selection}
+            />
+          )}
+          {selection && isSample && (
             <Companion
-              index={isSample ? book.passages.indexOf(selection.passage) : -1}
+              index={book.passages.indexOf(selection.passage)}
               whole={selection.whole}
               text={selection.passage.text.slice(
                 selection.start,

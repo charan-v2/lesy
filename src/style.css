@@ -346,3 +346,12 @@ article .selected .prose {
   border-radius: 3px;
   box-shadow: 0 0 0 2px #f6d58e;
 }
+.source {
+  display: block;
+  margin: 0 0 12px;
+  color: #506759;
+}
+.content [role="alert"] {
+  padding: 8px 0;
+  color: #873321;
+}

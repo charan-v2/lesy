@@ -1,3 +1,4 @@
+import type { Answer } from "./help";
 import { useState } from "react";
 import { lookup, notes, type Entry } from "./sample";
 
@@ -16,34 +17,45 @@ function Definition({ entry: [lemma, de, en] }: { entry: Entry }) {
 
 export function Companion({
   index,
+  answer,
   text,
   whole,
 }: {
   index: number;
+  answer?: Answer;
   text: string;
   whole: boolean;
 }) {
   const [tab, setTab] = useState("Vocab");
   const [more, expand] = useState(false);
   const [second, reveal] = useState(false);
-  const note = notes[index];
-  const entry = lookup(index, text);
+  const prepared = notes[index];
+  const terms: Entry[] = answer
+    ? answer.terms.map((t) => [t.lemma, t.german, t.english])
+    : prepared.terms.map((w) => lookup(index, w)!);
+  const note =
+    answer && "translation" in answer
+      ? {
+          hints: [answer.hint, answer.strongerHint],
+          translation: answer.translation,
+        }
+      : prepared;
+  const entry = answer ? terms[0] : lookup(index, text);
   if (!note || !whole)
     return (
-      <>
+      <div className="content">
         <p lang="de" className="excerpt">
           {text}
         </p>
-        {note && entry ? (
+        {entry ? (
           <Definition entry={entry} />
         ) : (
           <div className="notice">
-            {note
-              ? "No note for this word yet. Hold the paragraph for hints and a translation."
-              : "Reading notes are available only in the built-in sample. Your EPUB stays on this device."}
+            No note for this word yet. Hold the paragraph for hints and a
+            translation.
           </div>
         )}
-      </>
+      </div>
     );
   return (
     <>
@@ -61,10 +73,10 @@ export function Companion({
       <div className="content" key={tab}>
         {tab === "Vocab" && (
           <>
-            {note.terms.slice(0, more ? undefined : 2).map((word) => (
-              <Definition key={word} entry={lookup(index, word)!} />
+            {terms.slice(0, more ? undefined : 2).map((term, i) => (
+              <Definition key={i} entry={term} />
             ))}
-            {!more && note.terms.length > 2 && (
+            {!more && terms.length > 2 && (
               <button onClick={() => expand(true)}>Show more words</button>
             )}
           </>
