@@ -131,7 +131,7 @@ export class BookError extends Error {}
 const limit = 20 * 1024 * 1024;
 export async function openBook(file: Blob): Promise<Book> {
   if (file.size > limit)
-    throw new BookError("Choose an EPUB smaller than 20 MB.");
+    throw new BookError("Choose an EPUB file up to 20 MiB.");
   const zip = new ZipReader(
     new Uint8ArrayReader(new Uint8Array(await file.arrayBuffer())),
     { useWebWorkers: false },
@@ -151,7 +151,9 @@ export async function openBook(file: Blob): Promise<Book> {
       const entry = entries.find((e) => e.filename === path);
       if (!entry || entry.directory) throw Error();
       if (entry.uncompressedSize > remaining)
-        throw new BookError("Expanded book text exceeds 20 MB.");
+        throw new BookError(
+          "The expanded book exceeds the 20 MiB preview limit.",
+        );
       remaining -= entry.uncompressedSize;
       return entry.getData(new TextWriter(), { checkSignature: true });
     }
@@ -189,8 +191,14 @@ export async function openBook(file: Blob): Promise<Book> {
       }
       for (const [paragraph, block] of blocks.entries()) {
         length += block.text.length;
-        if (length > 500000 || passages.length >= 10000)
-          throw new BookError("Choose a shorter book for this reader preview.");
+        if (length > 500000)
+          throw new BookError(
+            "This book exceeds the preview limit of 500,000 characters. Choose a shorter EPUB.",
+          );
+        if (passages.length >= 10000)
+          throw new BookError(
+            "This book exceeds the preview limit of 10,000 paragraphs and headings. Choose a shorter EPUB.",
+          );
         passages.push({ ...block, spine, paragraph });
       }
     }

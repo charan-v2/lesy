@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { navFixture, chapterFixture } from "./navFixture";
 async function load(
   page: Page,
-  kind: "preface" | "ncx" | "nav" | "missing" = "nav",
+  kind: "breaks" | "preface" | "ncx" | "nav" | "missing" = "nav",
 ) {
   const file = await navFixture(kind);
   await page.goto("/");
@@ -100,7 +100,7 @@ test("legacy IndexedDB records preserve their saved word and get heading fallbac
   await expect(page.locator(".toc-source")).toHaveText(
     "Auto-generated · 2 entries",
   );
-  await page.getByLabel("Close").tap();
+  await page.getByRole("button", { name: "Close" }).tap();
   await expect(page.locator("footer small")).toHaveText(/^2 /);
 });
 
@@ -164,7 +164,7 @@ test("reimport repairs a saved two-entry index and keeps the original late posit
   await page.getByText("Fernwege").tap();
   await open.tap();
   await expect(page.locator(".toc-source")).toHaveText("From EPUB · 2 entries");
-  await page.getByLabel("Close").tap();
+  await page.getByRole("button", { name: "Close" }).tap();
   await home.tap();
   await pick(file);
   await expect(page.locator("footer small")).toHaveText(before);
@@ -202,7 +202,7 @@ test("reimport repairs a saved two-entry index and keeps the original late posit
     await open.tap();
     await expect(chapter(n)).toHaveAttribute("aria-current", "location");
   }
-  await page.getByLabel("Close").tap();
+  await page.getByRole("button", { name: "Close" }).tap();
   await home.tap();
   await pick(await chapterFixture("short-nav", "B"));
   await expect(page.locator("footer small")).toHaveText(/^1 /);
@@ -224,18 +224,35 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   expect(Math.abs(count!.x + count!.width / 2 - 160)).toBeLessThan(1);
   await open.tap();
   await expect(page.locator(".chapters [aria-current]")).toHaveCount(0);
+  const view = page.getByRole("dialog", { name: "Table of contents" });
+  await expect(view).toHaveCount(1);
+  expect(await view.boundingBox()).toEqual({
+    x: 0,
+    y: 0,
+    width: 320,
+    height: 568,
+  });
+  await expect(
+    view.getByRole("button", {
+      name: /Paragraph help|Next page|Previous page/,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  const controls = page.getByRole("button", { name: "Reading controls" });
+  await controls.tap();
   await page.getByLabel("Next page").tap();
   await expect(page.locator("footer")).toHaveText(/^2 /);
-  await open.tap();
+  await controls.tap();
   await page.getByLabel("Previous page").tap();
   await expect(page.locator("footer")).toHaveText(/^1 /);
   await expect(page.locator("article")).toBeFocused();
-  await open.press("Enter");
+  await controls.press("Enter");
   await page.getByRole("button", { name: "Paragraph help" }).press("Enter");
   await expect(
     page.getByRole("dialog", { name: "Reading companion" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Close")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
   await page.keyboard.press("Escape");
   await open.tap();
   await page.locator(".chapters button").first().tap();
@@ -257,4 +274,51 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
+});
+
+test("declared chapters start columns, nested and inferred headings stay inline", async ({
+  page,
+}) => {
+  await load(page, "breaks");
+  const open = page.getByRole("button", { name: "Table of contents" });
+  const count = page.locator("footer small");
+  const heading = page.locator("article h2");
+  await expect(count).toHaveText("1 / 3");
+  await expect(heading.nth(1)).toBeInViewport();
+  await expect(heading.nth(2)).not.toBeInViewport();
+  await open.tap();
+  await page.getByRole("button", { name: "Innenhof" }).tap();
+  await expect(count).toHaveText("1 / 3");
+  await expect(page.locator(".reader-head small")).toHaveText("Innenhof");
+  await page.keyboard.press("ArrowRight");
+  async function checkStart() {
+    await expect(count).toHaveText("2 / 3");
+    await expect(heading.nth(2)).toBeInViewport();
+    await expect(heading.nth(3)).toBeInViewport();
+    await expect(page.locator(".reader-head small")).toHaveText("Zwei");
+    expect(
+      Math.abs(
+        (await heading.nth(2).boundingBox())!.y -
+          (await page.locator(".frame").boundingBox())!.y,
+      ),
+    ).toBeLessThan(1);
+  }
+  await checkStart();
+  await open.tap();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("button", { name: "Close" }).tap();
+  await expect(open).toBeFocused();
+  await checkStart();
+  await page.setViewportSize({ width: 373, height: 650 });
+  await checkStart();
+  await page.getByLabel("Lesy library").tap();
+  await page.reload();
+  await page.getByText("Die Reise").tap();
+  await checkStart();
+  await open.tap();
+  await page.getByRole("button", { name: "Drei" }).tap();
+  await expect(count).toHaveText("3 / 3");
+  await open.tap();
+  await page.getByRole("button", { name: "Zwei" }).tap();
+  await checkStart();
 });

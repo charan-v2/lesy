@@ -120,17 +120,17 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   await expect(page.locator(".chapters button")).toHaveCount(95);
   await expect(page.locator(".chapters [aria-current]")).toBeInViewport();
   expect((await checkPage(page)).visible).toEqual(jump.visible);
-  await page.getByLabel("Close").tap();
+  await page.getByRole("button", { name: "Close" }).tap();
   await page.keyboard.press("ArrowRight");
   const late = await checkPage(page);
   expect(late.visible[0]).toBe(jump.visible.at(-1)! + 1);
-  await page.getByRole("button", { name: "Table of contents" }).tap();
+  await page.getByRole("button", { name: "Reading controls" }).tap();
   await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   await expect(page.locator("article .selected")).toHaveAttribute(
     "data-index",
     String(late.visible[0]),
   );
-  await page.getByLabel("Close").tap();
+  await page.getByRole("button", { name: "Close" }).tap();
   await page.getByLabel("Lesy library").tap();
   await page.reload();
   await page.getByText("Weite Wege").tap();
@@ -149,4 +149,34 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   await open.tap();
   await page.getByRole("button", { name: "Weg 0", exact: true }).tap();
   expect((await checkPage(page)).number).toBe(1);
+});
+
+test("Files explains text limits without adding a partial book", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const zip = new ZipWriter(new Uint8ArrayWriter());
+  for (const [path, data] of Object.entries({
+    mimetype: "application/epub+zip",
+    "META-INF/container.xml":
+      '<container><rootfile full-path="book.opf"/></container>',
+    "book.opf":
+      '<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
+    "a.xhtml":
+      "<html><body><p>" + "Ein Tag. ".repeat(56000) + "</p></body></html>",
+  }))
+    await zip.add(path, new TextReader(data));
+  const picker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import EPUB" }).tap();
+  await (
+    await picker
+  ).setFiles({
+    name: "large.epub",
+    mimeType: "application/epub+zip",
+    buffer: Buffer.from(await zip.close()),
+  });
+  await expect(page.getByRole("alert")).toContainText("500,000 characters");
+  await expect(page.locator(".volume")).toHaveCount(1);
+  await page.getByText("Das letzte Licht").tap();
+  await expect(page.locator("article")).toBeVisible();
 });

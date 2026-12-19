@@ -2,6 +2,7 @@ import { ZipWriter, Uint8ArrayWriter, TextReader } from "@zip.js/zip.js";
 
 export async function navFixture(
   kind:
+    | "breaks"
     | "preface"
     | "both"
     | "ncx"
@@ -40,7 +41,12 @@ export async function navFixture(
     "OPS/b.xhtml":
       '<html><body><section id="start"><h1>Hafen</h1><p>Endlich da.</p></section></body></html>',
   };
-  if (kind === "preface") {
+  if (kind === "breaks") {
+    entries["OPS/a.xhtml"] =
+      '<html><body><h1>Anfang</h1><p id="credit">Impressum</p><h2 id="part">Innenhof</h2><p>Der Abend kam.</p><h1 id="second">Stadtlicht</h1><p>Alles war still.</p><h2>Nebenweg</h2><p>Wir blieben.</p></body></html>';
+    entries["OPS/aux/nav.xhtml"] =
+      '<nav epub:type="toc"><ol><li><a href="../a.xhtml">Eins</a></li><li><a href="../a.xhtml#credit">Impressum</a><ol><li><a href="../a.xhtml#part">Innenhof</a></li></ol></li><li><a href="../a.xhtml#second">Zwei</a></li><li><a href="../a.xhtml#second">Wiederholung</a></li><li><a href="../b.xhtml">Drei</a></li></ol></nav>';
+  } else if (kind === "preface") {
     entries["OPS/book.opf"] = entries["OPS/book.opf"].replace(
       "Die Reise",
       "Die Reise durch die leisen Straßen der alten Hafenstadt",

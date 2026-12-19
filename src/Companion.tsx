@@ -1,5 +1,5 @@
 import type { Answer } from "./help";
-import { useState } from "react";
+import { useState, useId, type ReactNode } from "react";
 import { lookup, notes, type Entry } from "./sample";
 
 function Definition({ entry: [lemma, de, en] }: { entry: Entry }) {
@@ -20,13 +20,15 @@ export function Companion({
   answer,
   text,
   whole,
+  initialTab = "Vocabulary",
 }: {
   index: number;
   answer?: Answer;
   text: string;
   whole: boolean;
+  initialTab?: string;
 }) {
-  const [tab, setTab] = useState("Vocab");
+  const [tab, setTab] = useState(initialTab);
   const [more, expand] = useState(false);
   const [second, reveal] = useState(false);
   const prepared = notes[index];
@@ -59,19 +61,8 @@ export function Companion({
     );
   return (
     <>
-      <div className="tabs" role="group" aria-label="Paragraph help">
-        {["Vocab", "Hints", "Translation"].map((name) => (
-          <button
-            key={name}
-            aria-pressed={name === tab}
-            onClick={() => setTab(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <div className="content" key={tab}>
-        {tab === "Vocab" && (
+      <ParagraphTabs tab={tab} setTab={setTab}>
+        {tab === "Vocabulary" && (
           <>
             {terms.slice(0, more ? undefined : 2).map((term, i) => (
               <Definition key={i} entry={term} />
@@ -96,6 +87,64 @@ export function Companion({
           <summary>Original paragraph</summary>
           <p lang="de">{text}</p>
         </details>
+      </ParagraphTabs>
+    </>
+  );
+}
+
+const labels = ["Vocabulary", "Hints", "Translation"];
+export function ParagraphTabs({
+  tab,
+  setTab,
+  children,
+}: {
+  tab: string;
+  setTab: (name: string) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <>
+      <div className="tabs" role="tablist" aria-label="Paragraph help">
+        {labels.map((name, i) => (
+          <button
+            key={name}
+            id={id + name}
+            role="tab"
+            aria-selected={name === tab}
+            tabIndex={name === tab ? 0 : -1}
+            aria-controls={id}
+            onClick={() => setTab(name)}
+            onKeyDown={(e) => {
+              const next =
+                e.key === "ArrowRight"
+                  ? (i + 1) % labels.length
+                  : e.key === "ArrowLeft"
+                    ? (i + labels.length - 1) % labels.length
+                    : e.key === "Home"
+                      ? 0
+                      : e.key === "End"
+                        ? labels.length - 1
+                        : null;
+              if (next === null) return;
+              e.preventDefault();
+              setTab(labels[next]);
+              document.getElementById(id + labels[next])?.focus();
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div
+        className="content"
+        role="tabpanel"
+        tabIndex={0}
+        aria-labelledby={id + tab}
+        id={id}
+        key={tab}
+      >
+        {children}
       </div>
     </>
   );

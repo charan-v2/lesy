@@ -181,7 +181,7 @@ test("sample reveals help on request and keeps the page still", async ({
     touchPoints: [],
   });
   await expect(dialog.getByText("Vocab")).toHaveAttribute(
-    "aria-pressed",
+    "aria-selected",
     "true",
   );
   await expect(page.locator("article .selected")).toHaveText(
@@ -203,10 +203,10 @@ test("sample reveals help on request and keeps the page still", async ({
   expect((await dialog.boundingBox())!.y).toBe(sheetTop);
   await dialog.getByRole("button", { name: "Close" }).tap();
   expect(await verb.boundingBox()).toEqual(pos);
-  await page.getByRole("button", { name: "Table of contents" }).tap();
+  await page.getByRole("button", { name: "Reading controls" }).tap();
   await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   await expect(dialog.getByText("Vocab")).toHaveAttribute(
-    "aria-pressed",
+    "aria-selected",
     "true",
   );
 });
@@ -237,4 +237,31 @@ test("library launch and sample resume after reflow", async ({ page }) => {
   await page.reload();
   await page.getByText("Das letzte Licht").tap();
   await expect(page.locator("article [data-start]").nth(word)).toBeInViewport();
+});
+
+test("reader controls select the exact visible occurrence only on confirmation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  await page.getByText("Das letzte Licht").tap();
+  const controls = page.getByRole("button", { name: "Reading controls" });
+  await controls.press("Enter");
+  const words = page.getByRole("combobox", { name: "Word on this page" });
+  await expect(words).toBeVisible();
+  const choices = words.getByRole("option", { name: /\. Licht$/ });
+  await expect(choices).toHaveCount(2);
+  await words.selectOption((await choices.last().getAttribute("value"))!);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Word help" }).press("Enter");
+  const lights = page.locator("article").getByText("Licht", { exact: true });
+  await expect(lights.nth(1)).toHaveClass(/selected/);
+  await expect(lights.first()).not.toHaveClass(/selected/);
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("article")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await controls.tap();
+  await expect(words.getByRole("option").first()).not.toHaveText("1. Am");
+  await expect(page.locator("footer small")).toHaveText(/^2 /);
 });

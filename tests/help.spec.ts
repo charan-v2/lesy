@@ -41,7 +41,7 @@ test("actual local demo, retry, paragraph reuse and exact word context", async (
     if (r.method() === "POST") posts.push(r.postDataJSON());
   });
   await importBook(page);
-  await page.getByRole("button", { name: "Table of contents" }).tap();
+  await page.getByRole("button", { name: "Reading controls" }).tap();
   await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   const dialog = page.getByRole("dialog");
   const close = dialog.getByLabel("Close");
@@ -143,4 +143,26 @@ test("server rejects cross-origin, wrong mode, extra metadata and invalid offset
     const r = await request.post("/api/help", { headers, data: invalid });
     expect(r.status()).toBe(400);
   }
+});
+
+test("a disabled provider keeps all paragraph tabs without sending the passage", async ({
+  page,
+}) => {
+  const methods: string[] = [];
+  await page.route("**/api/help", (route) => {
+    methods.push(route.request().method());
+    return route.fulfill({ json: "off" });
+  });
+  await importBook(page);
+  await page.getByRole("button", { name: "Reading controls" }).tap();
+  await page.getByRole("button", { name: "Paragraph help" }).tap();
+  const sheet = page.getByRole("dialog");
+  for (const name of ["Vocabulary", "Hints", "Translation"]) {
+    await sheet.getByRole("tab", { name }).tap();
+    await expect(sheet.getByRole("tabpanel", { name })).toContainText(
+      "Live help isn’t enabled",
+    );
+  }
+  await expect(sheet).not.toContainText(train);
+  expect(methods).toEqual(["GET"]);
 });

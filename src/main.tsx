@@ -1,3 +1,4 @@
+import { chapterStarts } from "./navigation";
 import { Contents, outline, atWord } from "./Contents";
 import { Imported } from "./Imported";
 import { Home } from "./Home";
@@ -24,28 +25,35 @@ function App() {
   );
 }
 
-const Text = memo(({ book }: { book: Book }) => (
-  <>
-    {book.passages.map(({ heading, text }, i) => {
-      const Tag = heading ? "h2" : "p";
-      return (
-        <Tag key={i} data-index={i}>
-          <span className="prose">
-            {words(text).map(({ segment, index, isWordLike }) =>
-              isWordLike ? (
-                <span key={index} data-start={index}>
-                  {segment}
-                </span>
-              ) : (
-                segment
-              ),
-            )}
-          </span>
-        </Tag>
-      );
-    })}
-  </>
-));
+const Text = memo(({ book }: { book: Book }) => {
+  const starts = chapterStarts(book);
+  return (
+    <>
+      {book.passages.map(({ heading, text }, i) => {
+        const Tag = heading ? "h2" : "p";
+        return (
+          <Tag
+            className={starts.has(i) ? "chapter-start" : undefined}
+            key={i}
+            data-index={i}
+          >
+            <span className="prose">
+              {words(text).map(({ segment, index, isWordLike }) =>
+                isWordLike ? (
+                  <span key={index} data-start={index}>
+                    {segment}
+                  </span>
+                ) : (
+                  segment
+                ),
+              )}
+            </span>
+          </Tag>
+        );
+      })}
+    </>
+  );
+});
 
 type Hit = { whole: boolean; passage: Passage; start: number; end: number };
 function hit(target: HTMLElement, book: Book, whole: boolean) {
@@ -67,12 +75,18 @@ function Reader({
   item: Item;
   home: () => void;
 }) {
+  const contentsView = useRef<HTMLDialogElement>(null);
+  const jumped = useRef(false);
+  const tocButton = useRef<HTMLButtonElement>(null);
+  const [pageWords, setPageWords] = useState<HTMLElement[]>([]);
+  const wordChoice = useRef<HTMLSelectElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const [list, setList] = useState<ReturnType<typeof atWord>>();
   const rows = useRef<ReturnType<typeof outline>>([]);
   const [chapter, setChapter] = useState<string>();
   useLayoutEffect(() => {
     if (!list) return;
-    const sheet = dialog.current!;
+    const sheet = contentsView.current!;
     sheet.showModal();
     sheet.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [list]);
@@ -118,6 +132,7 @@ function Reader({
   const stride = useRef(0);
   const gap = 16;
   function showPage(destination: number) {
+    controls.current?.hidePopover?.();
     flow.current!.style.transform =
       "translateX(" + -destination * stride.current + "px)";
     setPage(destination);
@@ -147,7 +162,8 @@ function Reader({
   function jump(word: number) {
     save(word);
     position(word);
-    dialog.current!.close();
+    jumped.current = true;
+    contentsView.current!.close();
   }
   useLayoutEffect(() => {
     const box = frame.current!;
@@ -174,9 +190,7 @@ function Reader({
       ? block
       : block.querySelector('[data-start="' + selection.start + '"]');
     chosen?.classList.add("selected");
-    if (dialog.current!.open)
-      dialog.current!.querySelector<HTMLButtonElement>(".close")?.focus();
-    else dialog.current!.showModal();
+    dialog.current!.showModal();
     return () => chosen?.classList.remove("selected");
   }, [selection]);
   function down(e: PointerEvent) {
@@ -261,7 +275,7 @@ function Reader({
       if (nodes[mid].getBoundingClientRect().left < left - 1) low = mid + 1;
       else high = mid;
     }
-    return { index: low, node: nodes[low] };
+    return { index: low, node: nodes[low], nodes };
   }
   function turn(next: number) {
     const destination = Math.max(0, Math.min(next, count - 1));
@@ -277,6 +291,8 @@ function Reader({
     function key(e: KeyboardEvent) {
       if (
         dialog.current?.open ||
+        contentsView.current?.open ||
+        controls.current?.contains(e.target as Node) ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
@@ -292,8 +308,9 @@ function Reader({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [page, count]);
-  function turnFromSheet(delta: number) {
-    dialog.current?.close();
+  function turnFromControls(delta: number) {
+    controls.current?.hidePopover?.();
+    flow.current?.focus({ preventScroll: true });
     turn(page + delta);
   }
   return (
@@ -302,11 +319,19 @@ function Reader({
         <button aria-label="Lesy library" onClick={home}>
           <strong>Lesy</strong>
         </button>
-        <div>
-          <span>{book.title}</span>
-          {chapter && <small>{chapter}</small>}
-        </div>
         <button
+          className="running-title"
+          popoverTarget="reading-controls"
+          aria-label="Reading controls"
+          aria-describedby={
+            chapter ? "running-title running-chapter" : "running-title"
+          }
+        >
+          <span id="running-title">{book.title}</span>
+          {chapter && <small id="running-chapter">{chapter}</small>}
+        </button>
+        <button
+          ref={tocButton}
           className="toc-button"
           aria-label="Table of contents"
           aria-haspopup="dialog"
@@ -352,15 +377,104 @@ function Reader({
           {page + 1} / {count}
         </small>
       </footer>
+      <div
+        ref={controls}
+        id="reading-controls"
+        popover="auto"
+        onBeforeToggle={(event) => {
+          if (event.newState === "closed") {
+            setPageWords([]);
+            return;
+          }
+          const { nodes, index } = firstWord(page);
+          const end = firstWord(page + 1).index;
+          setPageWords(Array.prototype.slice.call(nodes, index, end));
+        }}
+        className="reading-controls"
+        role="group"
+        aria-label="Reading controls"
+      >
+        <button
+          aria-label="Previous page"
+          disabled={!page}
+          onClick={() => turnFromControls(-1)}
+        >
+          ←
+        </button>
+        <button
+          onClick={() => {
+            controls.current?.hidePopover?.();
+            inspect();
+          }}
+        >
+          Paragraph help
+        </button>
+        <button
+          aria-label="Next page"
+          disabled={page === count - 1}
+          onClick={() => turnFromControls(1)}
+        >
+          →
+        </button>
+        <div className="word-choice">
+          <select ref={wordChoice} aria-label="Word on this page" lang="de">
+            {pageWords.map((node, i) => (
+              <option key={i} value={i}>
+                {i + 1}. {node.textContent}
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={!pageWords.length}
+            onClick={() => {
+              const node = pageWords[wordChoice.current!.selectedIndex];
+              if (!node) return;
+              controls.current?.hidePopover?.();
+              select(hit(node, book, false));
+            }}
+          >
+            Word help
+          </button>
+        </div>
+      </div>
+      {list && (
+        <dialog
+          ref={contentsView}
+          className="contents-page"
+          aria-label="Table of contents"
+          onClose={() => {
+            setList(undefined);
+            const target = jumped.current ? flow : tocButton;
+            jumped.current = false;
+            target.current?.focus({ preventScroll: true });
+          }}
+        >
+          <div>
+            <header>
+              <h1>Contents</h1>
+              <button
+                className="close"
+                aria-label="Close"
+                onClick={() => contentsView.current?.close()}
+              >
+                ×
+              </button>
+            </header>
+            <div className="contents-title">{book.title}</div>
+            <small className="toc-source">
+              {book.contents?.length ? "From EPUB" : "Auto-generated"} ·{" "}
+              {list.rows.length} {list.rows.length === 1 ? "entry" : "entries"}
+            </small>
+            <Contents list={list} jump={jump} />
+          </div>
+        </dialog>
+      )}
       <dialog
-        aria-label={list ? "Table of contents" : "Reading companion"}
-        className={
-          list ? "toc-sheet" : selection?.whole ? "paragraph-sheet" : ""
-        }
+        aria-label="Reading companion"
+        className={selection?.whole ? "paragraph-sheet" : ""}
         ref={dialog}
         onClose={() => {
           if (dialog.current?.open) return;
-          setList(undefined);
           select(undefined);
           flow.current?.focus({ preventScroll: true });
         }}
@@ -380,13 +494,11 @@ function Reader({
             }}
           />
           <header>
-            {list
-              ? "Contents"
-              : isSample
-                ? selection?.whole
-                  ? "Paragraph · Sample"
-                  : "Word · Sample"
-                : "Your selection"}
+            {isSample
+              ? selection?.whole
+                ? "Paragraph · Sample"
+                : "Word · Sample"
+              : "Your selection"}
             <button
               className="close"
               aria-label="Close"
@@ -408,44 +520,6 @@ function Reader({
               </svg>
             </button>
           </header>
-          {list && (
-            <>
-              <div
-                className="reading-controls"
-                role="group"
-                aria-label="Reading controls"
-              >
-                <button
-                  aria-label="Previous page"
-                  disabled={!page}
-                  onClick={() => turnFromSheet(-1)}
-                >
-                  ←
-                </button>
-                <button
-                  onClick={() => {
-                    setList(undefined);
-                    inspect();
-                  }}
-                >
-                  Paragraph help
-                </button>
-                <button
-                  aria-label="Next page"
-                  disabled={page === count - 1}
-                  onClick={() => turnFromSheet(1)}
-                >
-                  →
-                </button>
-              </div>
-              <small className="toc-source">
-                {book.contents?.length ? "From EPUB" : "Auto-generated"} ·{" "}
-                {list.rows.length}{" "}
-                {list.rows.length === 1 ? "entry" : "entries"}
-              </small>
-              <Contents list={list} jump={jump} />
-            </>
-          )}
           {selection && !isSample && (
             <Imported
               key={[

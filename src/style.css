@@ -105,7 +105,36 @@ footer {
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 .reading-controls {
+  position: fixed;
+  inset: calc(64px + env(safe-area-inset-top)) auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: min(92vw, 22rem);
+  padding: 10px;
+  border: 1px solid #d6dacd;
+  border-radius: 22px;
+  background: #fffdf7;
+  color: inherit;
+  box-shadow: 0 6px 20px #22382c20;
+}
+.word-choice {
   display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.word-choice select {
+  flex: 1;
+  min-width: 0;
+  font: 16px system-ui;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #c6d1c8;
+  border-radius: 12px;
+  padding: 0 8px;
+}
+.reading-controls:popover-open {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px;
 }
@@ -173,13 +202,13 @@ dialog::backdrop {
   border-radius: 14px;
 }
 .tabs button {
-  flex: 1;
+  flex: 1 0 auto;
   padding: 0 4px;
   font-size: 14px;
   background: none;
   border-radius: 11px;
 }
-.tabs button[aria-pressed="true"] {
+.tabs button[aria-selected="true"] {
   background: white;
   box-shadow: 0 1px 4px #22382c24;
 }
@@ -319,6 +348,7 @@ dialog summary:active {
   font: 14px/1.55 system-ui;
 }
 .reader-head {
+  padding-top: calc(10px + env(safe-area-inset-top));
   display: grid;
   grid-template-columns: 60px 1fr 60px;
 }
@@ -331,13 +361,13 @@ dialog summary:active {
 .reader-head strong {
   font-size: 26px;
 }
-.reader-head div {
+.reader-head .running-title {
   text-align: center;
   font: 500 15px system-ui;
   color: #596a61;
   min-width: 0;
 }
-.reader-head div > * {
+.reader-head .running-title > * {
   display: block;
   white-space: nowrap;
   overflow: hidden;
@@ -377,16 +407,48 @@ article .selected .prose {
   display: grid;
   place-items: center;
 }
-.toc-sheet {
-  max-height: 80dvh;
+dialog.contents-page {
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  background: #faf7ee;
+  padding: max(12px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
 }
-.toc-sheet[open] > div {
-  max-height: calc(80dvh - max(16px, env(safe-area-inset-bottom)));
+.contents-page[open] > div {
+  height: 100%;
+  max-height: none;
+  max-width: 40rem;
+  margin: auto;
 }
-.toc-sheet header {
+.contents-page h1 {
+  font-size: 34px;
+  margin: 0;
+}
+.contents-page .close {
+  font-size: 24px;
+  font-weight: 400;
+}
+.contents-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font:
-    bold 25px Georgia,
+    600 18px Georgia,
     serif;
+  margin-bottom: 6px;
+}
+.chapters {
+  min-height: 0;
+}
+.chapter-start {
+  -webkit-column-break-before: always;
+  break-before: column;
 }
 .chapters button {
   display: flex;

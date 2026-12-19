@@ -15,7 +15,7 @@ npm run dev
 
 Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
 
-Tap the list icon at top right for **Table of contents**. The checkmark identifies the section containing your saved word. The count includes rows above and below the visible list. **From EPUB** indicates publisher links and **Auto-generated** indicates the fallback list. Choose a chapter or subsection to jump to its page. Lesy checks both EPUB 3 navigation and EPUB 2 NCX. It keeps EPUB 3 labels at shared locations and adds missing NCX destinations in reading order. When neither provides usable links, it falls back to headings and spine chapters.
+Tap the list icon at top right for the full-page **Table of contents**. Close with × or Escape to keep your place. Declared top-level chapters at block boundaries start a new page, including in saved books with that navigation data. Nested sections, inline targets and inferred headings flow with the text. The checkmark identifies the section containing your saved word. The count includes rows above and below the visible list. **From EPUB** indicates publisher links and **Auto-generated** indicates the fallback list. Choose a chapter or subsection to jump to its page. Lesy checks both EPUB 3 navigation and EPUB 2 NCX. It keeps EPUB 3 labels at shared locations and adds missing NCX destinations in reading order. When neither provides usable links, it falls back to headings and spine chapters.
 
 **Starting fresh** — Tap the trash icon beside an imported book and confirm **Remove book**. This deletes its saved copy and progress only in this browser on this site. The original EPUB stays in Files. Tap **Import EPUB** to read it again from the beginning. A fresh import may still show the same contents.
 
@@ -23,7 +23,7 @@ Tap the list icon at top right for **Table of contents**. The checkmark identifi
 
 Double-tap a word for a German note where available. Tap **English** for the gloss. Try either “stieg” or “ein” in the train sentence.
 
-Hold a paragraph for **Vocab**, **Hints** and **Translation**. For the first visible block, choose **Table of contents → Paragraph help**. Turn pages by swiping, pressing the left or right arrow key, or using the arrows in **Table of contents**. The header shows the chapter at the saved word when known. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
+Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Tap the book title to open **Reading controls** and choose **Paragraph help** for the first visible block. For a specific occurrence, select a numbered word on the current page and confirm with **Word help**. Turn pages with the arrows there, a swipe or the left and right arrow keys. The three tabs stay available even when a passage has no prepared notes or live provider. The header shows the chapter at the saved word when known. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
 
 The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 
@@ -37,7 +37,7 @@ The default Vite app has no model connection. Stop Vite before running the local
 LESY_MODE=demo npm run reader
 ```
 
-Choose **Import EPUB** and select `public/sample.epub` through Files. Double-tap “stieg” or “ein” in “Er stieg in den Zug ein.” and tap **Show demo**. Hold that paragraph for Vocab, Hints and Translation. Demo answers are fixtures for this sentence and “Der Preis stieg um ein Prozent.” only. The built-in sample tile always opens the original M2 notes.
+Choose **Import EPUB** and select `public/sample.epub` through Files. Double-tap “stieg” or “ein” in “Er stieg in den Zug ein.” and tap **Show demo**. Hold that paragraph for Vocabulary, Hints and Translation. Demo answers are fixtures for this sentence and “Der Preis stieg um ein Prozent.” only. The built-in sample tile always opens the original M2 notes.
 
 For live use on a trusted single-user machine, supply `OPENAI_API_KEY` and `LESY_MODEL` to the server process through a private environment or secret manager. Choose an OpenAI Responses model supporting Structured Outputs. Never use a `VITE_` variable for credentials. Run `npm run build`, then `LESY_MODE=live node server/index.ts`. Missing configuration disables help. Each fresh request requires **Send paragraph to OpenAI** and may incur API charges. The selected paragraph (up to 3,000 UTF-16 units), its word forms and selected word index are the only reading data sent to OpenAI. No book identifier, filename, adjacent passage or reading position is included. A paragraph request fills all three tabs. Results may be inaccurate.
 

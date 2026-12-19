@@ -2,7 +2,7 @@ import { demo } from "./demo";
 import { useEffect, useState } from "react";
 import { limit, target, validate, type Answer, type Query } from "./help";
 import type { Passage } from "./reader";
-import { Companion } from "./Companion";
+import { Companion, ParagraphTabs } from "./Companion";
 
 type Mode = "demo" | "live";
 type Selection = {
@@ -49,6 +49,7 @@ function ask(passage: Passage, q: Query, mode: Mode) {
 }
 
 export function Imported({ selection }: { selection: Selection }) {
+  const [tab, setTab] = useState("Vocabulary");
   if (import.meta.env.LESY_PREVIEW) {
     const { whole, passage, start, end } = selection;
     const q = {
@@ -71,6 +72,15 @@ export function Imported({ selection }: { selection: Selection }) {
           />
         </>
       );
+    if (whole)
+      return (
+        <ParagraphTabs tab={tab} setTab={setTab}>
+          <p className="notice">
+            {tab} {tab === "Hints" ? "are" : "is"} unavailable for this passage.
+            Live help isn’t enabled on this preview.
+          </p>
+        </ParagraphTabs>
+      );
     return (
       <div className="content">
         <div className="notice">
@@ -88,6 +98,7 @@ function RequestHelp({ selection }: { selection: Selection }) {
   const paragraph = passage.text;
   const text = paragraph.slice(start, end);
   const query: Query = { paragraph, selection: whole ? null : { start, end } };
+  const [tab, setTab] = useState("Vocabulary");
   const [mode, setMode] = useState<Mode | "off">();
   const [answer, setAnswer] = useState<Answer>();
   const [state, setState] = useState<"ready" | "loading" | "error" | "fixture">(
@@ -140,16 +151,17 @@ function RequestHelp({ selection }: { selection: Selection }) {
             ? "Prepared example"
             : "AI-generated, may be inaccurate"}
         </small>
-        <Companion index={-1} whole={whole} text={text} answer={answer} />
+        <Companion
+          initialTab={tab}
+          index={-1}
+          whole={whole}
+          text={text}
+          answer={answer}
+        />
       </>
     );
-  return (
-    <div className="content">
-      {!whole && (
-        <p lang="de" className="excerpt">
-          {text}
-        </p>
-      )}
+  const status = (
+    <>
       {tooLong ? (
         <div>This paragraph exceeds the {limit}-character help limit.</div>
       ) : !mode ? (
@@ -188,6 +200,20 @@ function RequestHelp({ selection }: { selection: Selection }) {
           )}
         </>
       )}
+    </>
+  );
+  if (whole)
+    return (
+      <ParagraphTabs tab={tab} setTab={setTab}>
+        {status}
+      </ParagraphTabs>
+    );
+  return (
+    <div className="content">
+      <p lang="de" className="excerpt">
+        {text}
+      </p>
+      {status}
       <details className="original">
         <summary>Selected paragraph</summary>
         <p lang="de">{paragraph}</p>

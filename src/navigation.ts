@@ -146,3 +146,22 @@ export function combine(primary: Chapter[], additional: Chapter[]) {
     (a, b) => a.block - b.block || a.offset - b.offset,
   );
 }
+
+// Only publisher targets at the beginning of a block can safely split columns.
+// Common preliminary pages are often listed at the same depth as chapters.
+export function chapterStarts(book: Book) {
+  const starts = new Set<number>();
+  const preliminary =
+    /^(cover|front cover|umschlag|einband|titel|titelseite|title page|copyright|impressum|widmung|dedication|inhalt|inhaltsverzeichnis|contents|table of contents|front matter)$/i;
+  for (const { block, offset, depth, label } of book.contents ?? []) {
+    if (
+      block > 0 &&
+      offset === 0 &&
+      depth === 0 &&
+      !preliminary.test(label.trim()) &&
+      label !== book.title
+    )
+      starts.add(block);
+  }
+  return starts;
+}
