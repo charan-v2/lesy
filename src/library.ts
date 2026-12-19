@@ -82,6 +82,23 @@ export async function read(item: Item) {
   return book;
 }
 
+export async function removeImport(id: string) {
+  if (id === sample.id) throw new Error("The sample cannot be removed.");
+  const tx = (await database()).transaction(["items", "books"], "readwrite");
+  await Promise.all([
+    tx.objectStore("items").delete(id),
+    tx.objectStore("books").delete(id),
+    tx.done,
+  ]);
+}
+
 export async function mark(item: Item, word: number) {
-  await (await database()).put("items", { ...item, word, opened: Date.now() });
+  // A reader still open in another tab must not recreate a removed item.
+  const tx = (await database()).transaction("items", "readwrite");
+  if (item.id === sample.id || (await tx.store.getKey(item.id)) !== undefined) {
+    await Promise.all([
+      tx.store.put({ ...item, word, opened: Date.now() }),
+      tx.done,
+    ]);
+  } else await tx.done;
 }

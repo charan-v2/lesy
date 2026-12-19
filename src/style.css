@@ -255,6 +255,11 @@ dialog summary:active {
   letter-spacing: -1.8px;
   margin: 38px 0 24px;
 }
+.shelf-row {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid #d8ddd2;
+}
 .volume {
   display: grid;
   grid-template-columns: clamp(84px, 27vw, 116px) 1fr;
@@ -264,7 +269,6 @@ dialog summary:active {
   width: 100%;
   padding: 20px 0;
   background: none;
-  border-top: 1px solid #d8ddd2;
   border-radius: 0;
 }
 .cover {
@@ -401,4 +405,40 @@ article .selected .prose {
 .toc-source {
   color: #53685f;
   padding-bottom: 12px;
+}
+.remove-import {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: transparent;
+  color: #596a61;
+}
+.remove-import:active {
+  background: #ebe7dc;
+}
+.remove-sheet h2 {
+  font:
+    bold 24px Georgia,
+    serif;
+  margin: 24px 0 12px;
+}
+.remove-sheet p {
+  font: 16px/1.5 system-ui;
+  color: #45574e;
+  margin: 0;
+}
+.remove-sheet aside {
+  margin-top: 12px;
+}
+.remove-actions {
+  display: flex;
+  gap: 12px;
+  padding: 22px 0 6px;
+}
+.remove-actions button {
+  flex: 1;
+}
+.remove-actions button:last-child {
+  background: #a13429;
+  color: white;
 }
