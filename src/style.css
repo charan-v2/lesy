@@ -402,3 +402,17 @@ article .selected .prose {
   color: #53685f;
   padding-bottom: 12px;
 }
+.refresh {
+  font: 14px/1.45 system-ui;
+  color: #215947;
+  margin-bottom: 8px;
+  max-height: 24dvh;
+  overflow: auto;
+}
+.refresh summary {
+  line-height: 36px;
+}
+.refresh details div {
+  font-size: 13px;
+  color: #53685f;
+}

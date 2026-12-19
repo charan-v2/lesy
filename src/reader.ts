@@ -3,6 +3,7 @@ import {
   combine,
   localLink,
   type Chapter,
+  type IndexCheck,
   type Targets,
   type Location,
 } from "./navigation";
@@ -129,7 +130,10 @@ function parse(xml: string) {
 
 export class BookError extends Error {}
 const limit = 20 * 1024 * 1024;
-export async function openBook(file: Blob): Promise<Book> {
+export async function openBook(
+  file: Blob,
+  checks: IndexCheck[] = [],
+): Promise<Book> {
   if (file.size > limit)
     throw new BookError("Choose an EPUB smaller than 20 MB.");
   const zip = new ZipReader(
@@ -198,12 +202,29 @@ export async function openBook(file: Blob): Promise<Book> {
     let contents: Chapter[] = [];
     for (const href of new Set([nav, ncx])) {
       if (!href) continue;
+      const check: IndexCheck = {
+        source: href === nav ? "NAV" : "NCX",
+        total: 0,
+        matched: 0,
+        missingDocument: 0,
+        missingAnchor: 0,
+        invalid: 0,
+        unlabeled: 0,
+        unreadable: false,
+      };
+      checks.push(check);
       try {
         const file = localLink(path, href).path;
-        const rows = declared(await read(file), href !== nav, file, targets);
+        const rows = declared(
+          await read(file),
+          href !== nav,
+          file,
+          targets,
+          check,
+        );
         contents = combine(contents, rows);
       } catch {
-        /* Optional navigation can be missing or malformed. */
+        check.unreadable = true;
       }
     }
     return { title: title.trim() || "Untitled", passages, contents };

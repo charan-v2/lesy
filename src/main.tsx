@@ -1,7 +1,7 @@
-import { Contents, outline } from "./Contents";
+import { Contents, outline, RefreshNotice } from "./Contents";
 import { Imported } from "./Imported";
 import { Home } from "./Home";
-import { mark, sample, type Item } from "./library";
+import { mark, sample, type ReadingSession } from "./library";
 import { Companion } from "./Companion";
 import { createRoot } from "react-dom/client";
 import {
@@ -15,7 +15,7 @@ import { words, type Book, type Passage } from "./reader";
 import "./style.css";
 
 function App() {
-  const [current, open] = useState<{ item: Item; book: Book }>();
+  const [current, open] = useState<ReadingSession>();
   if (!current) return <Home open={open} />;
   return (
     <main>
@@ -62,11 +62,11 @@ function Reader({
   book,
   item,
   home,
-}: {
-  book: Book;
-  item: Item;
+  refresh: initialRefresh,
+}: ReadingSession & {
   home: () => void;
 }) {
+  const [refresh, setRefresh] = useState(initialRefresh);
   const [list, setList] = useState<ReturnType<typeof outline>>();
   useLayoutEffect(() => {
     if (!list) return;
@@ -143,6 +143,7 @@ function Reader({
     save(item.word);
     const observer = new ResizeObserver(() => position(anchor.current));
     position(anchor.current);
+    if (initialRefresh) setList(outline(book, flow.current!, anchor.current));
     observer.observe(box);
     function multi(e: globalThis.PointerEvent) {
       if (!e.isPrimary) cancel();
@@ -335,6 +336,7 @@ function Reader({
         ref={dialog}
         onClose={() => {
           setList(undefined);
+          setRefresh(undefined);
           select(undefined);
           flow.current?.focus({ preventScroll: true });
         }}
@@ -384,6 +386,7 @@ function Reader({
           </header>
           {list && (
             <>
+              {refresh && <RefreshNotice refresh={refresh} />}
               <small className="toc-source">
                 {book.contents?.length ? "From EPUB" : "Auto-generated"} ·{" "}
                 {list.rows.length}{" "}

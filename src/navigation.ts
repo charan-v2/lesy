@@ -88,26 +88,50 @@ function links(xml: string, ncx: boolean) {
   return out;
 }
 
+// Only counts leave the parser for the reimport notice. No file paths,
+// labels, IDs or exception messages are retained in the diagnostic.
+export type IndexCheck = {
+  source: "NAV" | "NCX";
+  total: number;
+  matched: number;
+  missingDocument: number;
+  missingAnchor: number;
+  invalid: number;
+  unlabeled: number;
+  unreadable: boolean;
+};
+
 export function declared(
   xml: string,
   ncx: boolean,
   base: string,
   targets: Targets,
+  check?: IndexCheck,
 ) {
   const result: Chapter[] = [];
   for (const link of links(xml, ncx)) {
+    if (check) check.total++;
     const label = (link.label.trim() || link.fallback || "")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 240);
-    if (!label) continue;
+    if (!label) {
+      if (check) check.unlabeled++;
+      continue;
+    }
     try {
       const { path, id } = localLink(base, link.href);
-      const point = targets.get(path)?.get(id);
-      if (point)
+      const document = targets.get(path);
+      const point = document?.get(id);
+      if (point) {
         result.push({ ...point, label, depth: Math.min(3, link.depth) });
+        if (check) check.matched++;
+      } else if (check) {
+        if (document) check.missingAnchor++;
+        else check.missingDocument++;
+      }
     } catch {
-      /* A bad URI must not discard the rest of the table. */
+      if (check) check.invalid++;
     }
   }
   return result;

@@ -1,3 +1,4 @@
+import type { IndexCheck } from "./navigation";
 import { openDB, type DBSchema } from "idb";
 import { openBook, type Book } from "./reader";
 
@@ -48,8 +49,14 @@ function sameReadingOrder(a: Book, b: Book) {
   );
 }
 
-export async function add(file: File) {
-  const book = await openBook(file);
+export type ReadingSession = {
+  book: Book;
+  item: Item;
+  refresh?: { previous: number; found: number; checks: IndexCheck[] };
+};
+export async function add(file: File): Promise<ReadingSession> {
+  const checks: IndexCheck[] = [];
+  const book = await openBook(file, checks);
   const tx = (await database()).transaction(["items", "books"], "readwrite");
   const items = tx.objectStore("items");
   const books = tx.objectStore("books");
@@ -59,10 +66,11 @@ export async function add(file: File) {
   for (const item of candidates) {
     const stored = await books.get(item.id);
     if (!stored || !sameReadingOrder(stored, book)) continue;
-    if ((stored.contents?.length ?? 0) > (book.contents?.length ?? 0))
-      book.contents = stored.contents;
+    const previous = stored.contents?.length ?? 0;
+    const found = book.contents?.length ?? 0;
+    if (previous > found) book.contents = stored.contents;
     await Promise.all([books.put(book, item.id), tx.done]);
-    return { book, item };
+    return { book, item, refresh: { previous, found, checks } };
   }
   const item: Item = {
     id: crypto.getRandomValues(new Uint32Array(4)).join("-"),

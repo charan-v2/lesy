@@ -1,3 +1,4 @@
+import type { ReadingSession } from "./library";
 import { contents, type Chapter } from "./navigation";
 import type { Book } from "./reader";
 
@@ -56,5 +57,45 @@ export function Contents({
       ))}
       {!list.rows.length && <p>No chapters found.</p>}
     </nav>
+  );
+}
+
+export function RefreshNotice({
+  refresh,
+}: {
+  refresh: NonNullable<ReadingSession["refresh"]>;
+}) {
+  const { previous, found, checks } = refresh;
+  return (
+    <div className="refresh">
+      <div role="status">
+        {found > previous
+          ? "Index updated."
+          : found < previous
+            ? "Kept the longer saved index."
+            : "File checked. No additional entries found."}{" "}
+        Your place is saved.
+      </div>
+      <details>
+        <summary>Index details</summary>
+        {!checks.length && <div>No navigation files declared.</div>}
+        {checks.map((c) => (
+          <div key={c.source}>
+            {c.source} ·{" "}
+            {c.unreadable
+              ? "Unavailable or unreadable"
+              : [
+                  c.matched + " of " + c.total + " links matched",
+                  c.missingDocument && c.missingDocument + " missing document",
+                  c.missingAnchor && c.missingAnchor + " missing anchor",
+                  c.invalid && c.invalid + " invalid or external",
+                  c.unlabeled && c.unlabeled + " unlabeled",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+          </div>
+        ))}
+      </details>
+    </div>
   );
 }
