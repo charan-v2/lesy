@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { BookError } from "./reader";
-import {
-  add,
-  read,
-  sample,
-  shelf,
-  type Item,
-  type ReadingSession,
-} from "./library";
+import { BookError, type Book } from "./reader";
+import { add, read, sample, shelf, type Item } from "./library";
 
-export function Home({ open }: { open: (record: ReadingSession) => void }) {
+export function Home({
+  open,
+}: {
+  open: (record: { item: Item; book: Book }) => void;
+}) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

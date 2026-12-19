@@ -48,7 +48,7 @@ export async function navFixture(
 
 // Many destinations in one resource, with the final two links using plain IDs.
 export async function chapterFixture(
-  kind: "two" | "short-nav" | "aliases" | "markers" | "split",
+  kind: "short-nav" | "aliases" | "markers" | "split",
   edition = "A",
 ) {
   const zip = new ZipWriter(new Uint8ArrayWriter());
@@ -79,11 +79,7 @@ export async function chapterFixture(
     .join("");
   const nav = chapters
     .filter((i) =>
-      kind === "short-nav" || kind === "two"
-        ? i > 13
-        : kind === "split"
-          ? i > 7
-          : true,
+      kind === "short-nav" ? i > 13 : kind === "split" ? i > 7 : true,
     )
     .map(
       (i) =>
