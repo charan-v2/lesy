@@ -1,3 +1,5 @@
+import { Home } from "./Home";
+import { mark, sample, type Item } from "./library";
 import { Companion } from "./Companion";
 import { createRoot } from "react-dom/client";
 import {
@@ -7,79 +9,23 @@ import {
   useState,
   type PointerEvent,
 } from "react";
-import { openBook, BookError, words, type Book, type Passage } from "./reader";
+import { words, type Book, type Passage } from "./reader";
 import "./style.css";
 
 function App() {
-  const [book, setBook] = useState<Book & { sample: boolean }>(),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function load(file?: File) {
-    setBusy(true);
-    setError("");
-    try {
-      const parsed = await openBook(
-        file ?? (await (await fetch("/sample.epub")).blob()),
-      );
-      setBook({ ...parsed, sample: !file });
-    } catch (e) {
-      setError(
-        e instanceof BookError
-          ? e.message
-          : "Could not read this book. Choose a valid reflowable EPUB.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [current, open] = useState<{ item: Item; book: Book }>();
+  if (!current) return <Home open={open} />;
   return (
     <main>
-      <header>
-        <strong>Lesy</strong>
-        <input
-          hidden
-          id="file"
-          type="file"
-          accept=".epub,application/epub+zip"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) load(f);
-            e.target.value = "";
-          }}
-        />
-        <button
-          disabled={busy}
-          onClick={() => document.getElementById("file")!.click()}
-        >
-          Open EPUB
+      <header className="reader-head">
+        <button aria-label="Lesy library" onClick={() => open(undefined)}>
+          <strong>Lesy</strong>
         </button>
+        <div>{current.book.title}</div>
       </header>
-      {error && <aside role="alert">{error}</aside>}
-      {book ? (
-        <Reader book={book} key={bookId(book)} />
-      ) : (
-        <section>
-          <small>GERMAN READER</small>
-          <h1>Stay in the story.</h1>
-          <p>Open a DRM-free EPUB on this device or try our short story.</p>
-          <button disabled={busy} onClick={() => load()}>
-            Read Das letzte Licht →
-          </button>
-          <p>
-            Double-tap a word or hold a paragraph for sample notes. Imported
-            books are reading only. Swipe to turn pages.
-          </p>
-        </section>
-      )}
+      <Reader {...current} />
     </main>
   );
-}
-// Scope locations to an import, even for books sharing a title.
-const ids = new WeakMap<Book, number>();
-let next = 0;
-function bookId(book: Book) {
-  if (!ids.has(book)) ids.set(book, ++next);
-  return ids.get(book)!;
 }
 
 const Text = memo(({ book }: { book: Book }) => (
@@ -88,15 +34,17 @@ const Text = memo(({ book }: { book: Book }) => (
       const Tag = heading ? "h2" : "p";
       return (
         <Tag key={i} data-index={i}>
-          {words(text).map(({ segment, index, isWordLike }) =>
-            isWordLike ? (
-              <span key={index} data-start={index}>
-                {segment}
-              </span>
-            ) : (
-              segment
-            ),
-          )}
+          <span className="prose">
+            {words(text).map(({ segment, index, isWordLike }) =>
+              isWordLike ? (
+                <span key={index} data-start={index}>
+                  {segment}
+                </span>
+              ) : (
+                segment
+              ),
+            )}
+          </span>
         </Tag>
       );
     })}
@@ -114,7 +62,14 @@ function hit(target: HTMLElement, book: Book, whole: boolean) {
   return { whole, passage, start, end: start + target.innerText.length };
 }
 
-function Reader({ book }: { book: Book & { sample: boolean } }) {
+function Reader({ book, item }: { book: Book; item: Item }) {
+  const isSample = item.id === sample.id;
+  const anchor = useRef(item.word);
+  const [failed, setFailed] = useState(false);
+  function save(word: number) {
+    anchor.current = word;
+    mark(item, word).catch(() => setFailed(true));
+  }
   const frame = useRef<HTMLDivElement>(null),
     flow = useRef<HTMLElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
@@ -138,13 +93,27 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
   }
   useLayoutEffect(() => {
     const box = frame.current!;
+    save(item.word);
     const observer = new ResizeObserver(() => {
+      if (!box.clientWidth) return;
+      const root = flow.current!;
+      const target =
+        root.querySelectorAll<HTMLElement>("[data-start]")[anchor.current];
+      const offset = target
+        ? target.getBoundingClientRect().left -
+          root.getBoundingClientRect().left
+        : 0;
       const pages = Math.max(
         1,
         Math.round(flow.current!.scrollWidth / box.clientWidth),
       );
       setCount(pages);
-      setPage((p) => Math.min(p, pages - 1));
+      setPage(
+        Math.max(
+          0,
+          Math.min(Math.floor((offset + 0.5) / box.clientWidth), pages - 1),
+        ),
+      );
     });
     observer.observe(box);
     function multi(e: globalThis.PointerEvent) {
@@ -158,7 +127,15 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
     };
   }, []);
   useLayoutEffect(() => {
-    if (selection) dialog.current!.showModal();
+    if (!selection) return;
+    const block =
+      flow.current!.children[book.passages.indexOf(selection.passage)];
+    const chosen = selection.whole
+      ? block
+      : block.querySelector('[data-start="' + selection.start + '"]');
+    chosen?.classList.add("selected");
+    dialog.current!.showModal();
+    return () => chosen?.classList.remove("selected");
   }, [selection]);
   function down(e: PointerEvent) {
     if (
@@ -211,7 +188,7 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
     const dx = e.clientX - a.x;
     if (a.moved) {
       if (Math.abs(dx) > Math.max(45, 1.5 * Math.abs(e.clientY - a.y)))
-        setPage((p) => Math.max(0, Math.min(count - 1, p - Math.sign(dx))));
+        turn(page - Math.sign(dx));
       return;
     }
     const target = document.elementFromPoint(
@@ -229,18 +206,36 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
       select(word);
     } else previous.current = word ? { target, time: e.timeStamp } : null;
   }
+  // Columns run left to right. Locate the first word without measuring every preceding page.
+  function firstWord(destination: number) {
+    const root = flow.current!;
+    const nodes = root.querySelectorAll<HTMLElement>("[data-start]");
+    const left =
+      root.getBoundingClientRect().left + destination * root.clientWidth;
+    let low = 0,
+      high = nodes.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (nodes[mid].getBoundingClientRect().left < left - 1) low = mid + 1;
+      else high = mid;
+    }
+    return { index: low, node: nodes[low] };
+  }
+  function turn(next: number) {
+    const destination = Math.max(0, Math.min(next, count - 1));
+    if (destination === page) return;
+    save(firstWord(destination).index);
+    setPage(destination);
+  }
   function inspect() {
-    const bounds = frame.current!.getBoundingClientRect();
-    const visible = Array.from(flow.current!.querySelectorAll("span")).find(
-      (s) => {
-        const r = s.getBoundingClientRect();
-        return r.left >= bounds.left - 1 && r.left < bounds.right;
-      },
-    );
-    if (visible) select(hit(visible, book, true));
+    const { node } = firstWord(page);
+    if (node) select(hit(node, book, true));
   }
   return (
     <>
+      {failed && (
+        <aside role="alert">Couldn’t save your place on this device.</aside>
+      )}
       <div ref={frame} className="frame">
         <article
           lang="de"
@@ -260,7 +255,7 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
         <button
           aria-label="Previous page"
           disabled={!page}
-          onClick={() => setPage(page - 1)}
+          onClick={() => turn(page - 1)}
         >
           ←
         </button>
@@ -271,14 +266,14 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
         <button
           aria-label="Next page"
           disabled={page === count - 1}
-          onClick={() => setPage(page + 1)}
+          onClick={() => turn(page + 1)}
         >
           →
         </button>
       </footer>
       <dialog
         aria-label="Reading companion"
-        className={book.sample && selection?.whole ? "paragraph-sheet" : ""}
+        className={isSample && selection?.whole ? "paragraph-sheet" : ""}
         ref={dialog}
         onClose={() => {
           select(undefined);
@@ -300,18 +295,35 @@ function Reader({ book }: { book: Book & { sample: boolean } }) {
             }}
           />
           <header>
-            {book.sample
+            {isSample
               ? selection?.whole
                 ? "Paragraph"
                 : "Word"
               : "Your selection"}
-            <button onClick={() => dialog.current?.close()}>Close</button>
+            <button
+              className="close"
+              aria-label="Close"
+              onClick={() => dialog.current?.close()}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 4L14 14M14 4L4 14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="2"
+                />
+              </svg>
+            </button>
           </header>
           {selection && (
             <Companion
-              index={
-                book.sample ? book.passages.indexOf(selection.passage) : -1
-              }
+              index={isSample ? book.passages.indexOf(selection.passage) : -1}
               whole={selection.whole}
               text={selection.passage.text.slice(
                 selection.start,

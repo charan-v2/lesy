@@ -23,3 +23,20 @@ Paragraph tabs run horizontally in this order.
 - **Translation** shows the full paragraph in English on request.
 
 Show loading and retry states inside the sheet. Allow immediate dismissal. Never replace a newer selection with a late result.
+
+## Library and reading journeys
+
+| Starting point | Action | Result |
+| --- | --- | --- |
+| First launch | Choose Das letzte Licht | Open the sample with prepared reading notes. |
+| Library | Import EPUB → Files → choose a DRM-free book | Validate the file locally, save extracted text and open it. Cancellation leaves the shelf unchanged. Invalid files show an error without adding a book. |
+| Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
+| Library after reload | Choose Continue reading | Restore the page containing the saved word. Each import has its own identity, including books with identical titles. |
+| Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show the selection and explain the sample-only notes. |
+| Sheet | Tap ×, tap outside or pull the handle down | Remove the highlight and restore focus without moving the page. |
+
+### Reading references
+
+[Substack’s app introduction](https://on.substack.com/p/substackapp) describes one place to collect subscriptions and a focused reading experience. Lesy keeps import on the shelf and limits the reader header to a library shortcut and centered title.
+
+[Medium’s type study](https://medium.design/cast-of-characters-17eaa82755cf) explores a serif and sans-serif pairing. Lesy keeps the story in a local serif stack and uses the system sans serif for controls and the running title. The lighthouse cover is original.

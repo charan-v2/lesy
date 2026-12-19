@@ -10,13 +10,16 @@ test("picker recovers from invalid files and identifies the second occurrence", 
     buffer: Buffer.from("bad"),
   });
   await expect(page.getByRole("alert")).toBeVisible();
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.method()));
   const chooser = page.waitForEvent("filechooser");
-  await page.getByText("Open EPUB").tap();
+  await page.getByRole("button", { name: "Import EPUB" }).tap();
   await (await chooser).setFiles("public/sample.epub");
   const lights = page
-    .locator("article span")
+    .locator("article [data-start]")
     .getByText("Licht", { exact: true });
   await lights.first().tap();
+  expect(requests).toEqual([]);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
@@ -25,14 +28,28 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await expect(dialog).toContainText("only in the built-in sample");
   await expect(dialog.getByText("Vocab")).toHaveCount(0);
   await expect(dialog.locator("p")).toHaveText("Licht");
-  await page.getByText("Close").tap();
+  await expect(lights.first()).not.toHaveClass(/selected/);
+  await expect(lights.nth(1)).toHaveClass(/selected/);
+  await page.getByRole("button", { name: "Close" }).tap();
   await expect(page.locator("article")).toBeFocused();
+  await expect(page.locator(".selected")).toHaveCount(0);
+  await page.getByLabel("Next page").tap();
+  await expect(page.locator("footer small")).toHaveText(/^2 /);
+  await page.getByLabel("Lesy library").tap();
+  const imported = page.getByRole("button", { name: /Imported EPUB/ });
+  await expect(imported).toContainText("Continue reading");
+  await page.reload();
+  await imported.tap();
+  await expect(page.locator("footer small")).toHaveText(/^2 /);
+  await page.reload();
+  await page.getByRole("button", { name: /German sample/ }).tap();
+  await expect(page.locator("footer small")).toHaveText(/^1 /);
 });
 test("swipes cancel holds and a last-line hold selects across pages", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByText(/Read Das/).tap();
+  await page.getByText("Das letzte Licht").tap();
   const indicator = page.locator("footer small");
   await expect(indicator).toHaveText(/^1 \/ [2-9]/);
   const session = await page.context().newCDPSession(page);
@@ -58,7 +75,7 @@ test("swipes cancel holds and a last-line hold selects across pages", async ({
     await expect(indicator).toHaveText(new RegExp("^" + n + " /"));
   }
   const last = () =>
-    page.locator("article span").evaluateAll((nodes) => {
+    page.locator("article [data-start]").evaluateAll((nodes) => {
       const frame = document.querySelector(".frame")!.getBoundingClientRect();
       const visible = nodes
         .map((n) => n.getBoundingClientRect())
@@ -74,7 +91,7 @@ test("swipes cancel holds and a last-line hold selects across pages", async ({
   await expect(page.locator("dialog .original p")).toHaveText(
     await page.locator("article p").nth(2).innerText(),
   );
-  await page.getByText("Close").tap();
+  await page.getByRole("button", { name: "Close" }).tap();
   expect(await last()).toEqual(pos);
   await page.getByLabel("Next page").tap();
   await expect(indicator).toHaveText(/^2 /);
@@ -86,9 +103,9 @@ test("each word fits on exactly one page on a short screen", async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
-  await page.getByText(/Read Das/).tap();
+  await page.getByText("Das letzte Licht").tap();
   await expect(page.locator("footer small")).toHaveText(/^1 \/ [2-9]/);
-  const spans = page.locator("article span");
+  const spans = page.locator("article [data-start]");
   const seen: number[] = [];
   const next = page.getByLabel("Next page");
   do {
@@ -119,15 +136,21 @@ test("sample reveals help on request and keeps the page still", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByText(/Read Das/).tap();
+  await page.getByText("Das letzte Licht").tap();
   const dialog = page.getByRole("dialog");
   const verb = page.getByText("stieg", { exact: true });
   const pos = await verb.boundingBox();
   const capture = async (name: string) => {
     if (process.env.LESY_CAPTURE)
-      await page.screenshot({ path: "/tmp/Lesy-M2-" + name + ".png" });
+      await page.screenshot({ path: "/tmp/Lesy-Library-" + name + ".png" });
   };
   await expect(page.locator("footer small")).toHaveText(/^1 \/ [2-9]/);
+  await expect(page.locator("main > header")).toHaveText(
+    "LesyDas letzte Licht",
+  );
+  await expect(page.getByRole("button", { name: "Import EPUB" })).toHaveCount(
+    0,
+  );
   await capture("Reading");
   for (const word of [
     verb,
@@ -156,6 +179,9 @@ test("sample reveals help on request and keeps the page still", async ({
     "aria-pressed",
     "true",
   );
+  await expect(page.locator("article .selected")).toHaveText(
+    "Er stieg in den Zug ein.",
+  );
   await capture("Vocab");
   const sheetTop = (await dialog.boundingBox())!.y;
   await dialog.getByText("Show more words").tap();
@@ -170,11 +196,38 @@ test("sample reveals help on request and keeps the page still", async ({
   await dialog.getByText("Original paragraph").tap();
   await capture("Translation");
   expect((await dialog.boundingBox())!.y).toBe(sheetTop);
-  await dialog.getByText("Close").tap();
+  await dialog.getByRole("button", { name: "Close" }).tap();
   expect(await verb.boundingBox()).toEqual(pos);
   await page.getByRole("button", { name: "Paragraph", exact: true }).tap();
   await expect(dialog.getByText("Vocab")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+});
+test("library launch and sample resume after reflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(page.getByText("Das letzte Licht")).toBeVisible();
+  if (process.env.LESY_CAPTURE)
+    await page.screenshot({ path: "/tmp/Lesy-Library-Home.png" });
+  await page.getByText("Das letzte Licht").tap();
+  await page.getByLabel("Next page").tap();
+  const word = await page
+    .locator("article [data-start]")
+    .evaluateAll((nodes) => {
+      const bounds = document.querySelector(".frame")!.getBoundingClientRect();
+      return nodes.findIndex(
+        (node) => node.getBoundingClientRect().left >= bounds.left - 1,
+      );
+    });
+  expect(word).toBeGreaterThan(0);
+  await page.getByLabel("Lesy library").tap();
+  await expect(
+    page.getByText("Continue reading", { exact: false }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.reload();
+  await page.getByText("Das letzte Licht").tap();
+  await expect(page.locator("article [data-start]").nth(word)).toBeInViewport();
 });
