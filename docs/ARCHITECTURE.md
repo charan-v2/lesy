@@ -16,3 +16,9 @@ Use a TypeScript serverless endpoint on Vercel with a server-only OpenAI key. Va
 4. Offline, keep reading and show saved responses. Explain when fresh assistance requires a connection.
 
 Measure response time, cost and meaning accuracy before adding dictionary infrastructure. Model choice, cache retention and the final renderer remain open.
+
+### M3 implementation boundary
+
+The local Node server is the only live integration. A hosted endpoint remains deferred until authenticated access and spending limits are available. The browser checks the mode without sending text. Explicit requests contain one paragraph and either a UTF-16 selection range or null. The server maps exact word boundaries to numbered forms, calls the OpenAI Responses API with strict structured output, no tools, no automatic retries and storage disabled, then validates the result. Both sides check exact cited forms, bounds, selected occurrence, lengths and required fields. Schema checks cannot guarantee linguistic correctness.
+
+In-memory results and pending requests are scoped to the immutable passage object, provider mode and word occurrence or paragraph for the current reader session. A verified multi-part entry can satisfy either part. Failed requests can be retried. Closing the sheet leaves the request available for reuse without updating a different selection. No assistance text is logged or persisted. Offline assistance persistence is deferred.

@@ -2,11 +2,56 @@
 
 *Stay in the story.*
 
-Lesy is a planned mobile-first EPUB reader for learners of German. Double-tap a word for its meaning in context, or hold a paragraph for vocabulary, hints and an English translation. Close the sheet and continue on the same page.
+Lesy is a prototype mobile-first EPUB reader for learners of German.
 
-## Project status
+## Start reading
 
-Planning and reader feasibility. There is no runnable app on this branch yet. The first milestone tests pagination and selection on an iPhone before adding AI. No API key is needed for that milestone.
+Use Node 24 and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
+
+Double-tap a word for a German note where available. Tap **English** for the gloss. Try either “stieg” or “ein” in the train sentence.
+
+Hold a paragraph for **Vocab**, **Hints** and **Translation**. The **Paragraph** button opens the first visible block. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
+
+The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
+
+The adapter extracts prose from UTF-8 XHTML in spine order. It drops styling, images and scripts and never fetches book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
+
+## Contextual help for imports
+
+The default Vite app has no model connection. Stop Vite before running the local reader on the same port. Use Node 24 and open `http://127.0.0.1:5173` exactly. No account or key is needed for the demo.
+
+```sh
+LESY_MODE=demo npm run reader
+```
+
+Choose **Import EPUB** and select `public/sample.epub` through Files. Double-tap “stieg” or “ein” in “Er stieg in den Zug ein.” and tap **Show demo**. Hold that paragraph for Vocab, Hints and Translation. Demo answers are fixtures for this sentence and “Der Preis stieg um ein Prozent.” only. The built-in sample tile always opens the original M2 notes.
+
+For live use on a trusted single-user machine, supply `OPENAI_API_KEY` and `LESY_MODEL` to the server process through a private environment or secret manager. Choose an OpenAI Responses model supporting Structured Outputs. Never use a `VITE_` variable for credentials. Run `npm run build`, then `LESY_MODE=live node server/index.ts`. Missing configuration disables help. Each fresh request requires **Send paragraph to OpenAI** and may incur API charges. The selected paragraph (up to 3,000 UTF-16 units), its word forms and selected word index are the only reading data sent to OpenAI. No book identifier, filename, adjacent passage or reading position is included. A paragraph request fills all three tabs. Results may be inaccurate.
+
+The server serves only the build on loopback, checks Host, Origin and mode, and limits requests to two simultaneous and twelve per minute. Production and Vercel environments disable the provider. Do not forward this port or expose this server publicly. Hosted use requires authenticated access and per-user spending controls. No model key belongs in a browser, screenshot or log.
+
+## Checks
+
+```sh
+npm run build
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run e2e
+```
+
+Stop the dev server before Playwright starts its own. With an installed Chromium, skip the browser download and use `CHROMIUM_PATH=/usr/bin/chromium npm run e2e`.
+
+Playwright builds the app and starts the loopback server in demo mode. It simulates mobile Chromium. The SDK contract test uses a stub transport and makes no paid calls. Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
+
+## Project notes
 
 - [Product brief](docs/PRD.md)
 - [Reading interactions](docs/DESIGN.md)
