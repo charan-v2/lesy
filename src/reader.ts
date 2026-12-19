@@ -1,5 +1,6 @@
 import {
   declared,
+  combine,
   localLink,
   type Chapter,
   type Targets,
@@ -44,12 +45,31 @@ function parse(xml: string) {
     buffer = "";
   }
   const boundary = /^(p|div|section|article|li|blockquote|h[1-6]|td)$/;
-  parser.on("opentag", ({ name, attributes: a }) => {
+  function remember(a: Record<string, string>, name: string) {
+    // A legacy named anchor can coexist with a different XML ID. Empty
+    // markers point at the next retained text, even between two blocks.
+    for (const id of [a.id, a["xml:id"], name === "a" ? a.name : undefined]) {
+      if (id && !anchors.has(id) && anchors.size < 50000) {
+        anchors.set(id, {
+          block: blocks.length,
+          offset: buffer.trimStart().length,
+        });
+      }
+    }
+  }
+  parser.on("opentag", ({ name: raw, attributes: a }) => {
+    const name = raw.split(":").pop()!;
+    if (skip) {
+      skip++;
+      return;
+    }
+    if (name === "html") remember(a, name);
     if (
-      skip ||
       /^(script|style|svg|iframe|object|audio|video|noscript)$/.test(name) ||
       a.hidden !== undefined
     ) {
+      if (body && !/^(script|style|iframe|noscript)$/.test(name))
+        remember(a, name);
       skip++;
       return;
     }
@@ -61,20 +81,14 @@ function parse(xml: string) {
     }
     if (name === "spine") toc = a.toc;
     if (name === "itemref") order.push(a.idref);
-    if (name === "dc:title") inTitle = true;
+    if (raw === "dc:title") inTitle = true;
     if (name === "body") body = true;
     if (body && name === "br" && !buffer.endsWith(" ")) buffer += " ";
     if (body && boundary.test(name)) {
       flush();
       heading = name.startsWith("h");
     }
-    const id = a.id ?? a["xml:id"] ?? (name === "a" ? a.name : undefined);
-    if (body && id && !anchors.has(id) && anchors.size < 50000) {
-      anchors.set(id, {
-        block: blocks.length,
-        offset: buffer.trimStart().length,
-      });
-    }
+    if (body) remember(a, name);
   });
   function append(value: string) {
     if (!skip) {
@@ -87,12 +101,13 @@ function parse(xml: string) {
   }
   parser.on("text", append);
   parser.on("cdata", append);
-  parser.on("closetag", ({ name }) => {
+  parser.on("closetag", ({ name: raw }) => {
+    const name = raw.split(":").pop()!;
     if (skip) {
       skip--;
       return;
     }
-    if (name === "dc:title") inTitle = false;
+    if (raw === "dc:title") inTitle = false;
     if (body && (boundary.test(name) || name === "body")) {
       flush();
       heading = false;
@@ -181,12 +196,12 @@ export async function openBook(file: Blob): Promise<Book> {
     }
     if (!passages.length) throw Error();
     let contents: Chapter[] = [];
-    for (const href of [nav, ncx]) {
+    for (const href of new Set([nav, ncx])) {
       if (!href) continue;
       try {
         const file = localLink(path, href).path;
-        contents = declared(await read(file), href === ncx, file, targets);
-        if (contents.length) break;
+        const rows = declared(await read(file), href !== nav, file, targets);
+        contents = combine(contents, rows);
       } catch {
         /* Optional navigation can be missing or malformed. */
       }

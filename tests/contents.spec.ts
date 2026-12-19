@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { navFixture } from "./navFixture";
+import { navFixture, chapterFixture } from "./navFixture";
 async function load(page: Page, kind: "ncx" | "nav" | "missing" = "nav") {
   const file = await navFixture(kind);
   await page.goto("/");
@@ -91,4 +91,110 @@ test("legacy IndexedDB records preserve their saved word and get heading fallbac
   );
   await page.getByLabel("Close").tap();
   await expect(page.locator("footer small")).toHaveText(/^2 /);
+});
+
+test("reimport repairs a saved two-entry index and keeps the original late position", async ({
+  page,
+}) => {
+  const file = await chapterFixture("short-nav");
+  async function pick(blob: Blob) {
+    const picker = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Import EPUB" }).tap();
+    await (
+      await picker
+    ).setFiles({
+      name: "walk.epub",
+      mimeType: "application/epub+zip",
+      buffer: Buffer.from(await blob.arrayBuffer()),
+    });
+    await expect(page.locator("article")).toBeVisible();
+  }
+  await page.goto("/");
+  await pick(file);
+  const open = page.getByRole("button", { name: "Table of contents" });
+  const home = page.getByLabel("Lesy library");
+  const chapter = (n: number) =>
+    page.getByRole("button", { name: "Ort " + n, exact: true });
+  const target = (n: number) =>
+    page.locator("article").getByText("Station" + n, { exact: true });
+  await open.tap();
+  await chapter(14).tap();
+  await expect(target(14)).toBeInViewport();
+  const before = await page.locator("footer small").innerText();
+  await home.tap();
+  await expect(page.getByText("Fernwege")).toBeVisible();
+  // Recreate the persisted result of the old importer. The original archive
+  // isn't in IndexedDB, only text, two navigation rows and a separate bookmark.
+  const id = await page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const req = indexedDB.open("lesy");
+        req.onsuccess = () => {
+          const tx = req.result.transaction("books", "readwrite");
+          const cursor = tx.objectStore("books").openCursor();
+          let key = "";
+          cursor.onsuccess = () => {
+            const entry = cursor.result!;
+            key = String(entry.key);
+            entry.update({
+              ...entry.value,
+              contents: entry.value.contents.slice(-2),
+            });
+          };
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve(key);
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  await page.getByText("Fernwege").tap();
+  await open.tap();
+  await expect(page.locator(".toc-source")).toHaveText("From EPUB · 2 entries");
+  await page.getByLabel("Close").tap();
+  await home.tap();
+  await pick(file);
+  await expect(page.locator("footer small")).toHaveText(before);
+  await expect(target(14)).toBeInViewport();
+  await home.tap();
+  await page.reload();
+  await expect(page.getByText("Fernwege")).toHaveCount(1);
+  const ids = await page.evaluate(
+    () =>
+      new Promise<IDBValidKey[]>((resolve) => {
+        const req = indexedDB.open("lesy");
+        req.onsuccess = () => {
+          const keys = req.result
+            .transaction("books")
+            .objectStore("books")
+            .getAllKeys();
+          keys.onsuccess = () => {
+            req.result.close();
+            resolve(keys.result);
+          };
+        };
+      }),
+  );
+  expect(ids).toEqual([id]);
+  await page.getByText("Fernwege").tap();
+  await expect(page.locator("footer small")).toHaveText(before);
+  await open.tap();
+  await expect(page.locator(".toc-source")).toHaveText(
+    "From EPUB · 15 entries",
+  );
+  await expect(chapter(14)).toHaveAttribute("aria-current", "location");
+  for (const n of [1, 8, 15]) {
+    await chapter(n).tap();
+    await expect(target(n)).toBeInViewport();
+    await open.tap();
+    await expect(chapter(n)).toHaveAttribute("aria-current", "location");
+  }
+  await page.getByLabel("Close").tap();
+  await home.tap();
+  await pick(await chapterFixture("short-nav", "B"));
+  await expect(page.locator("footer small")).toHaveText(/^1 /);
+  await home.tap();
+  await expect(page.getByText("Fernwege")).toHaveCount(2);
 });

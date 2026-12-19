@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
-import { navFixture } from "../tests/navFixture";
-import { contents } from "./navigation";
+import { navFixture, chapterFixture } from "../tests/navFixture";
+import { contents, declared } from "./navigation";
 import { openBook } from "./reader";
 it.each(["both", "ncx"] as const)(
   "resolves nested links and skips invalid targets (%s)",
@@ -34,3 +34,33 @@ it.each(["missing", "malformed", "invalid"] as const)(
     ]);
   },
 );
+
+it.each(["short-nav", "aliases", "markers", "split"] as const)(
+  "retains all local chapter targets for %s",
+  async (kind) => {
+    const book = await openBook(await chapterFixture(kind));
+    const rows = book.contents!;
+    expect(rows).toHaveLength(15);
+    rows.forEach(({ block, offset, label }, i) => {
+      expect(label).toBe("Ort " + (i + 1));
+      expect(book.passages[block].text.slice(offset)).toBe("Station" + (i + 1));
+    });
+  },
+);
+
+it("accepts accessible nav labels without guessing destinations for broken links", () => {
+  const xml =
+    '<nav role="doc-toc"><ol><li><a href="a.xhtml#s" aria-label="Teil eins"><img alt=""/></a></li><li><a href="a.xhtml#t"><span><img alt="Teil zwei"/></span></a></li><li><a href="a.xhtml#unknown" title="Missing"/></li><li><a href="//outside.invalid/a.xhtml#s" title="External"/></li></ol></nav>';
+  const targets = new Map([
+    [
+      "a.xhtml",
+      new Map([
+        ["s", { block: 0, offset: 0 }],
+        ["t", { block: 3, offset: 0 }],
+      ]),
+    ],
+  ]);
+  expect(
+    declared(xml, false, "nav.xhtml", targets).map((row) => row.label),
+  ).toEqual(["Teil eins", "Teil zwei"]);
+});

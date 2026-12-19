@@ -24,7 +24,7 @@ export function localLink(base: string, href: string) {
   };
 }
 
-type Link = { label: string; href: string; depth: number };
+type Link = { label: string; href: string; depth: number; fallback?: string };
 function links(xml: string, ncx: boolean) {
   const parser = new SaxesParser();
   const out: Link[] = [],
@@ -59,11 +59,14 @@ function links(xml: string, ncx: boolean) {
         caption = {
           label: "",
           href: a.href ?? "",
+          fallback: a["aria-label"] || a.title,
           depth: Math.max(0, depth - 1),
         };
         out.push(caption);
       }
     }
+    if (caption && name === "img" && a.alt && !caption.fallback)
+      caption.fallback = a.alt;
     if (out.length > 10000) throw Error();
   });
   function append(text: string) {
@@ -93,7 +96,10 @@ export function declared(
 ) {
   const result: Chapter[] = [];
   for (const link of links(xml, ncx)) {
-    const label = link.label.replace(/\s+/g, " ").trim().slice(0, 240);
+    const label = (link.label.trim() || link.fallback || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 240);
     if (!label) continue;
     try {
       const { path, id } = localLink(base, link.href);
@@ -121,4 +127,22 @@ export function contents(book: Book): Chapter[] {
       });
   });
   return fallback;
+}
+
+// A usable nav can still be partial. Keep its labels and nesting for shared
+// locations, then fill in missing destinations in spine and text order.
+export function combine(primary: Chapter[], additional: Chapter[]) {
+  if (!primary.length) return additional;
+  const key = (row: Chapter) => row.block + ":" + row.offset;
+  const seen = new Set(primary.map(key));
+  const extra = additional.filter((row) => {
+    const location = key(row);
+    if (seen.has(location)) return false;
+    seen.add(location);
+    return true;
+  });
+  if (!extra.length) return primary;
+  return [...primary, ...extra].sort(
+    (a, b) => a.block - b.block || a.offset - b.offset,
+  );
 }

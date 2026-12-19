@@ -32,7 +32,7 @@ Show loading and retry states inside the sheet. Allow immediate dismissal. Never
 | Library | Import EPUB → Files → choose a DRM-free book | Validate the file locally, save extracted text and open it. Cancellation leaves the shelf unchanged. Invalid files show an error without adding a book. |
 | Reader | Tap the contents icon | Open the chapter list at the current section. Choose a row to jump and save its word, or dismiss to keep your place. |
 | Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
-| Library after reload | Choose Continue reading | Restore the page containing the saved word. Each import has its own identity, including books with identical titles. |
+| Library after reload | Choose Continue reading | Restore the page containing the saved word. Reimporting the same title and identical ordered passages refreshes the index in place. Different text with the same title stays separate. |
 | Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Local demo, sample and OpenAI answers have distinct labels. |
 | Sheet | Tap ×, tap outside or pull the handle down | Remove the highlight and restore focus without moving the page. |
 
