@@ -219,13 +219,25 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   const chapter = page.locator(".reader-head small");
   await expect(chapter).toHaveCount(0);
   await expect(page.locator("footer")).toHaveText(/^1 \/ \d+$/);
-  await expect(page.locator("footer button")).toHaveCount(0);
+  await expect(page.locator("footer button")).toHaveCount(2);
   const count = await page.locator("footer small").boundingBox();
   expect(Math.abs(count!.x + count!.width / 2 - 160)).toBeLessThan(1);
   await open.tap();
   await expect(page.locator(".chapters [aria-current]")).toHaveCount(0);
   const view = page.getByRole("dialog", { name: "Table of contents" });
   await expect(view).toHaveCount(1);
+  const longTitle = view.locator(".contents-title");
+  await expect(longTitle).toHaveText(
+    "Die Reise durch die leisen Straßen der alten Hafenstadt",
+  );
+  expect(
+    await longTitle.evaluate(
+      (el) =>
+        el.scrollWidth > el.clientWidth &&
+        el.scrollHeight <= el.clientHeight &&
+        getComputedStyle(el).textOverflow === "ellipsis",
+    ),
+  ).toBe(true);
   expect(await view.boundingBox()).toEqual({
     x: 0,
     y: 0,
@@ -240,10 +252,8 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   await page.keyboard.press("Escape");
   await expect(open).toBeFocused();
   const controls = page.getByRole("button", { name: "Reading controls" });
-  await controls.tap();
   await page.getByLabel("Next page").tap();
   await expect(page.locator("footer")).toHaveText(/^2 /);
-  await controls.tap();
   await page.getByLabel("Previous page").tap();
   await expect(page.locator("footer")).toHaveText(/^1 /);
   await expect(page.locator("article")).toBeFocused();
@@ -321,4 +331,174 @@ test("declared chapters start columns, nested and inferred headings stay inline"
   await open.tap();
   await page.getByRole("button", { name: "Zwei" }).tap();
   await checkStart();
+});
+
+test("25 chapters scroll without shrinking the title or moving the header", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import EPUB" }).tap();
+  const file = await chapterFixture("markers", "A", 25);
+  await (
+    await chooser
+  ).setFiles({
+    name: "paths.epub",
+    mimeType: "application/epub+zip",
+    buffer: Buffer.from(await file.arrayBuffer()),
+  });
+  const open = page.getByRole("button", { name: "Table of contents" });
+  await open.tap();
+  const dialog = page.getByRole("dialog", { name: "Table of contents" });
+  const title = dialog.locator(".contents-title");
+  const chapters = dialog.getByRole("navigation");
+  const close = dialog.getByRole("button", { name: "Close" });
+  await expect(chapters.getByRole("button")).toHaveCount(25);
+  await expect(title).toHaveText("Fernwege");
+  async function checkTitle() {
+    const geometry = await title.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const container = el.closest("dialog")!;
+      const heading = container
+        .querySelector("header")!
+        .getBoundingClientRect();
+      const source = container.querySelector("small")!.getBoundingClientRect();
+      return {
+        top: box.top,
+        bottom: box.bottom,
+        inkTop: text.top,
+        inkBottom: text.bottom,
+        headingBottom: heading.bottom,
+        sourceTop: source.top,
+        scroll: container.scrollTop,
+      };
+    });
+    expect(geometry.inkTop).toBeGreaterThanOrEqual(geometry.top - 1);
+    expect(geometry.inkBottom).toBeLessThanOrEqual(geometry.bottom + 1);
+    expect(geometry.top).toBeGreaterThanOrEqual(geometry.headingBottom);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.sourceTop);
+    expect(geometry.scroll).toBe(0);
+    return geometry.top;
+  }
+  await checkTitle();
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.addStyleTag({
+    content: `html { font-size: 26px }
+      .contents-page h1 { font-size: 42px }
+      .toc-source, .chapters button { font-size: 22px }`,
+  });
+  const top = await checkTitle();
+  const late = chapters.getByRole("button", { name: "Ort 24", exact: true });
+  await late.scrollIntoViewIfNeeded();
+  expect(await chapters.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await checkTitle()).toBe(top);
+  await late.tap();
+  await expect(page.locator("article")).toBeFocused();
+  const position = await page.locator("footer small").innerText();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await open.press("Enter");
+  await expect(close).toBeFocused();
+  expect(
+    await close.evaluate((el) => getComputedStyle(el).outlineStyle),
+  ).not.toBe("none");
+  await expect(late).toHaveAttribute("aria-current", "location");
+  await expect(late).toBeInViewport({ ratio: 0.99 });
+  await checkTitle();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 480 });
+  await expect(page.locator("footer small")).toHaveText(position);
+});
+
+test("blank lower page turns exactly once in either direction and respects gesture cancellation", async ({
+  page,
+}) => {
+  await load(page, "breaks");
+  const indicator = page.locator("footer small");
+  const previous = page.getByRole("button", { name: "Previous page" });
+  const next = page.getByRole("button", { name: "Next page" });
+  const session = await page.context().newCDPSession(page);
+  const surface = (await page.locator(".frame").boundingBox())!;
+  const y = Math.floor(surface.y + surface.height * 0.85);
+  const swipe = async (from: number, to: number, dy = 0, cancel = false) => {
+    expect(
+      await page.evaluate(
+        ({ x, y }) => !document.elementFromPoint(x, y)?.closest("[data-index]"),
+        { x: from, y },
+      ),
+    ).toBe(true);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: from, y }],
+    });
+    // Give the gesture a real duration so Chromium doesn't interpret a
+    // single-frame fling and the following tap as a request to stop scrolling.
+    for (const fraction of [0.3, 0.7, 0.95, 1]) {
+      await page.waitForTimeout(35);
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [
+          { x: from + (to - from) * fraction, y: y + dy * fraction },
+        ],
+      });
+    }
+    await page.waitForTimeout(60);
+    await session.send("Input.dispatchTouchEvent", {
+      type: cancel ? "touchCancel" : "touchEnd",
+      touchPoints: [],
+    });
+  };
+  await expect(indicator).toHaveText("1 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(indicator).toHaveText("2 / 3");
+  await swipe(306, 76);
+  await expect(indicator).toHaveText("3 / 3");
+  await expect(next).toBeDisabled();
+  await swipe(76, 306);
+  await expect(indicator).toHaveText("2 / 3");
+  await swipe(76, 306);
+  await expect(indicator).toHaveText("1 / 3");
+  await expect(previous).toBeDisabled();
+  await next.tap();
+  await expect(indicator).toHaveText("2 / 3");
+  await swipe(10, 270);
+  await expect(indicator).toHaveText("2 / 3");
+  await swipe(110, 165, -130);
+  await expect(indicator).toHaveText("2 / 3");
+  await swipe(310, 60, 0, true);
+  await expect(indicator).toHaveText("2 / 3");
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: 280, y, id: 1 },
+      { x: 320, y, id: 2 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: 90, y, id: 1 },
+      { x: 130, y, id: 2 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(indicator).toHaveText("2 / 3");
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 180, y }],
+  });
+  await page.waitForTimeout(650);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await previous.tap();
+  await expect(indicator).toHaveText("1 / 3");
 });

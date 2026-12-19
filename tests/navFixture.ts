@@ -70,9 +70,10 @@ export async function navFixture(
 export async function chapterFixture(
   kind: "short-nav" | "aliases" | "markers" | "split",
   edition = "A",
+  count = 15,
 ) {
   const zip = new ZipWriter(new Uint8ArrayWriter());
-  const chapters = Array.from({ length: 15 }, (_, i) => i + 1);
+  const chapters = Array.from({ length: count }, (_, i) => i + 1);
   const href = (i: number) =>
     "Text/Gr%C3%BCn%20und%20Blau.xhtml#spr%C3%BCnge" + i;
   function marker(i: number) {

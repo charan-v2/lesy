@@ -11,7 +11,8 @@ main,
 dialog {
   max-width: 42rem;
   margin: auto;
-  padding: 0 clamp(20px, 6vw, 44px);
+  --gutter: clamp(20px, 6vw, 44px);
+  padding: 0 var(--gutter);
 }
 main {
   height: 100dvh;
@@ -67,6 +68,15 @@ h1 {
 aside {
   color: #943b24;
 }
+.reading-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
+  touch-action: pan-y pinch-zoom;
+}
 .frame {
   flex: 1;
   min-height: 0;
@@ -77,7 +87,6 @@ article {
   height: 100%;
   column-count: 1;
   column-fill: auto;
-  touch-action: pan-y pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -100,9 +109,27 @@ dialog {
   overflow-wrap: anywhere;
 }
 footer {
-  justify-content: center;
   color: #596a61;
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 0 0 max(4px, env(safe-area-inset-bottom));
+  font-variant-numeric: tabular-nums;
+}
+footer button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: #215947;
+  touch-action: manipulation;
+}
+footer button:active:not(:disabled) {
+  background: #e6ebe0;
+}
+footer svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .reading-controls {
   position: fixed;
@@ -138,8 +165,8 @@ footer {
   justify-content: space-between;
   gap: 4px;
 }
-.reading-controls button[aria-label] {
-  font-size: 22px;
+.reading-controls > button {
+  width: 100%;
 }
 dialog {
   position: fixed;
@@ -434,16 +461,26 @@ dialog.contents-page {
   font-size: 24px;
   font-weight: 400;
 }
+.contents-page .close:focus-visible {
+  outline: 2px solid #215947;
+  outline-offset: 2px;
+}
+.contents-page .close:focus:not(:focus-visible) {
+  outline: none;
+}
 .contents-title {
+  flex: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font:
-    600 18px Georgia,
+    600 1.125rem/1.35 Georgia,
     serif;
   margin-bottom: 6px;
 }
 .chapters {
+  /* Size the scrollport from the available height, regardless of row count. */
+  flex: 1 1 0;
   min-height: 0;
 }
 .chapter-start {

@@ -5,7 +5,7 @@ Use a quiet, paginated page with legible serif text, generous margins and no per
 | Intent | Interaction |
 | --- | --- |
 | Keep reading | A single tap on text never opens assistance |
-| Turn page | Swipe horizontally or use accessible previous and next buttons |
+| Turn page | Swipe horizontally across text or blank space, or use the arrows beside the page count |
 | Define | Double-tap the same word |
 | Explore | Hold a paragraph |
 | Return | Close, tap the backdrop or pull down on the handle |
@@ -31,7 +31,7 @@ Show loading and retry states inside the sheet. Allow immediate dismissal. Never
 | First launch | Choose Das letzte Licht | Open the sample with prepared reading notes. |
 | Library | Import EPUB → Files → choose a DRM-free book | Validate the file locally, save extracted text and open it. Cancellation leaves the shelf unchanged. Invalid files show an error without adding a book. |
 | Reader | Tap the contents icon | Open full-page Contents at the current section. Choose a row to jump and save its word, or dismiss to keep your place. |
-| Reader | Tap the centered title | Open reading controls for page turns and paragraph help without leaving the page. |
+| Reader | Tap the centered title | Open word and paragraph help controls without leaving the page. |
 | Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
 | Library after reload | Choose Continue reading | Restore the page containing the saved word. Reimporting the same title and identical ordered passages refreshes the index in place. Different text with the same title stays separate. |
 | Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Local demo, sample and OpenAI answers have distinct labels. |

@@ -202,7 +202,7 @@ function Reader({
     )
       return;
     const target = e.target as HTMLElement;
-    const paragraph = hit(target, book, true);
+    const paragraph = target.closest(".prose") && hit(target, book, true);
     e.currentTarget.setPointerCapture(e.pointerId);
     active.current = {
       id: e.pointerId,
@@ -243,6 +243,7 @@ function Reader({
     }
     const dx = e.clientX - a.x;
     if (a.moved) {
+      e.preventDefault();
       if (Math.abs(dx) > Math.max(45, 1.5 * Math.abs(e.clientY - a.y)))
         turn(page - Math.sign(dx));
       return;
@@ -279,6 +280,7 @@ function Reader({
   }
   function turn(next: number) {
     const destination = Math.max(0, Math.min(next, count - 1));
+    cancel();
     if (destination === page) return;
     save(firstWord(destination).index);
     showPage(destination);
@@ -308,8 +310,7 @@ function Reader({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [page, count]);
-  function turnFromControls(delta: number) {
-    controls.current?.hidePopover?.();
+  function turnFromButton(delta: number) {
     flow.current?.focus({ preventScroll: true });
     turn(page + delta);
   }
@@ -357,25 +358,50 @@ function Reader({
       {failed && (
         <aside role="alert">Couldn’t save your place on this device.</aside>
       )}
-      <div ref={frame} className="frame">
-        <article
-          lang="de"
-          tabIndex={-1}
-          ref={flow}
-          style={{ columnGap: gap }}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerCancel={cancel}
-          onPointerUp={up}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <Text book={book} />
-        </article>
+      <div
+        className="reading-surface"
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerCancel={cancel}
+        onPointerUp={up}
+        onLostPointerCapture={(e) => {
+          if (active.current?.id === e.pointerId) cancel();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div ref={frame} className="frame">
+          <article
+            lang="de"
+            tabIndex={-1}
+            ref={flow}
+            style={{ columnGap: gap }}
+          >
+            <Text book={book} />
+          </article>
+        </div>
       </div>
       <footer>
+        <button
+          aria-label="Previous page"
+          disabled={!page}
+          onClick={() => turnFromButton(-1)}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
         <small aria-live="polite">
           {page + 1} / {count}
         </small>
+        <button
+          aria-label="Next page"
+          disabled={page === count - 1}
+          onClick={() => turnFromButton(1)}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </footer>
       <div
         ref={controls}
@@ -395,26 +421,12 @@ function Reader({
         aria-label="Reading controls"
       >
         <button
-          aria-label="Previous page"
-          disabled={!page}
-          onClick={() => turnFromControls(-1)}
-        >
-          ←
-        </button>
-        <button
           onClick={() => {
             controls.current?.hidePopover?.();
             inspect();
           }}
         >
           Paragraph help
-        </button>
-        <button
-          aria-label="Next page"
-          disabled={page === count - 1}
-          onClick={() => turnFromControls(1)}
-        >
-          →
         </button>
         <div className="word-choice">
           <select ref={wordChoice} aria-label="Word on this page" lang="de">
