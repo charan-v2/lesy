@@ -1,3 +1,4 @@
+import { Companion } from "./Companion";
 import { createRoot } from "react-dom/client";
 import {
   memo,
@@ -10,16 +11,17 @@ import { openBook, BookError, words, type Book, type Passage } from "./reader";
 import "./style.css";
 
 function App() {
-  const [book, setBook] = useState<Book>(),
+  const [book, setBook] = useState<Book & { sample: boolean }>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function load(file?: File) {
     setBusy(true);
     setError("");
     try {
-      setBook(
-        await openBook(file ?? (await (await fetch("/sample.epub")).blob())),
+      const parsed = await openBook(
+        file ?? (await (await fetch("/sample.epub")).blob()),
       );
+      setBook({ ...parsed, sample: !file });
     } catch (e) {
       setError(
         e instanceof BookError
@@ -64,8 +66,8 @@ function App() {
             Read Das letzte Licht →
           </button>
           <p>
-            Double-tap a word or hold a paragraph to inspect it. Swipe to turn
-            pages.
+            Double-tap a word or hold a paragraph for sample notes. Imported
+            books are reading only. Swipe to turn pages.
           </p>
         </section>
       )}
@@ -101,18 +103,18 @@ const Text = memo(({ book }: { book: Book }) => (
   </>
 ));
 
-type Hit = { passage: Passage; start: number; end: number };
+type Hit = { whole: boolean; passage: Passage; start: number; end: number };
 function hit(target: HTMLElement, book: Book, whole: boolean) {
   const block = target.closest<HTMLElement>("[data-index]");
   if (!block) return;
   const passage = book.passages[Number(block.dataset.index)];
-  if (whole) return { passage, start: 0, end: passage.text.length };
+  if (whole) return { whole, passage, start: 0, end: passage.text.length };
   if (target.dataset.start === undefined) return;
   const start = Number(target.dataset.start);
-  return { passage, start, end: start + target.innerText.length };
+  return { whole, passage, start, end: start + target.innerText.length };
 }
 
-function Reader({ book }: { book: Book }) {
+function Reader({ book }: { book: Book & { sample: boolean } }) {
   const frame = useRef<HTMLDivElement>(null),
     flow = useRef<HTMLElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
@@ -262,7 +264,7 @@ function Reader({ book }: { book: Book }) {
         >
           ←
         </button>
-        <button onClick={inspect}>Inspect paragraph</button>
+        <button onClick={inspect}>Paragraph</button>
         <small aria-live="polite">
           {page + 1} / {count}
         </small>
@@ -275,7 +277,8 @@ function Reader({ book }: { book: Book }) {
         </button>
       </footer>
       <dialog
-        aria-label="Selection"
+        aria-label="Reading companion"
+        className={book.sample && selection?.whole ? "paragraph-sheet" : ""}
         ref={dialog}
         onClose={() => {
           select(undefined);
@@ -297,20 +300,24 @@ function Reader({ book }: { book: Book }) {
             }}
           />
           <header>
-            Selection
+            {book.sample
+              ? selection?.whole
+                ? "Paragraph"
+                : "Word"
+              : "Your selection"}
             <button onClick={() => dialog.current?.close()}>Close</button>
           </header>
           {selection && (
-            <>
-              <small>
-                {book.title} · Spine {selection.passage.spine + 1} · Paragraph{" "}
-                {selection.passage.paragraph + 1} · [{selection.start},{" "}
-                {selection.end})
-              </small>
-              <p lang="de">
-                {selection.passage.text.slice(selection.start, selection.end)}
-              </p>
-            </>
+            <Companion
+              index={
+                book.sample ? book.passages.indexOf(selection.passage) : -1
+              }
+              whole={selection.whole}
+              text={selection.passage.text.slice(
+                selection.start,
+                selection.end,
+              )}
+            />
           )}
         </div>
       </dialog>

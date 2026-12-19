@@ -2,20 +2,11 @@
 
 *Stay in the story.*
 
-Lesy is a prototype mobile-first EPUB reader for learners of German. Double-tap a word for its meaning in context, or hold a paragraph for vocabulary, hints and an English translation. Close the sheet and continue on the same page.
+Lesy is a prototype mobile-first EPUB reader for learners of German. Double-tap a word for a German note where available. Tap **English** for the gloss. Try either “stieg” or “ein” in the train sentence.
 
-## Project status
+Hold a paragraph for **Vocab**, **Hints** and **Translation**. The **Paragraph** button opens the first visible block. Try **Show more words** or **Another hint**. Tap Close, tap outside the sheet or pull down on the handle to continue.
 
-M1 is a local reader prototype. Use Node 24 and npm.
-
-```sh
-npm ci
-npm run dev
-```
-
-Open the URL Vite prints. Choose **Open EPUB** for a local file or **Read Das letzte Licht** for the original German sample in `public/sample.epub`. Swipe or use the arrow buttons. Double-tap a word or hold a paragraph. **Inspect paragraph** opens the first visible paragraph. Close the inspector to continue reading.
-
-The inspector counts spine entries and text blocks from one. Ranges are zero-based UTF-16 offsets in whitespace-normalized text, excluding the end offset. Books stay in memory until replaced or refreshed. No key or external service is required.
+Notes are written for the built-in story only. Imported EPUBs support reading and selection without automatic explanations. Books stay in memory until replaced or refreshed. No key or external service is required.
 
 The adapter extracts prose from UTF-8 XHTML in spine order. It drops styling, images and scripts and never fetches book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
 

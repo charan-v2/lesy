@@ -22,7 +22,8 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await lights.nth(1).tap();
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
-  await expect(dialog).toContainText("[20, 25)");
+  await expect(dialog).toContainText("only in the built-in sample");
+  await expect(dialog.getByText("Vocab")).toHaveCount(0);
   await expect(dialog.locator("p")).toHaveText("Licht");
   await page.getByText("Close").tap();
   await expect(page.locator("article")).toBeFocused();
@@ -69,7 +70,8 @@ test("swipes cancel holds and a last-line hold selects across pages", async ({
   await touch("touchStart", pos.x, pos.y);
   await page.waitForTimeout(650);
   await touch("touchEnd");
-  await expect(page.locator("dialog p")).toHaveText(
+  await page.getByText("Original paragraph").tap();
+  await expect(page.locator("dialog .original p")).toHaveText(
     await page.locator("article p").nth(2).innerText(),
   );
   await page.getByText("Close").tap();
@@ -109,5 +111,70 @@ test("each word fits on exactly one page on a short screen", async ({
   } while (true);
   expect(seen).toEqual(
     Array.from({ length: await spans.count() }, (_, i) => i),
+  );
+});
+
+test("sample reveals help on request and keeps the page still", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByText(/Read Das/).tap();
+  const dialog = page.getByRole("dialog");
+  const verb = page.getByText("stieg", { exact: true });
+  const pos = await verb.boundingBox();
+  const capture = async (name: string) => {
+    if (process.env.LESY_CAPTURE)
+      await page.screenshot({ path: "/tmp/Lesy-M2-" + name + ".png" });
+  };
+  await expect(page.locator("footer small")).toHaveText(/^1 \/ [2-9]/);
+  await capture("Reading");
+  for (const word of [
+    verb,
+    page.locator("article p").nth(1).getByText("ein", { exact: true }),
+  ]) {
+    await word.tap();
+    await word.tap();
+    await expect(dialog.getByText("einsteigen", { exact: true })).toBeVisible();
+    await dialog.getByText("English").tap();
+    await expect(dialog).toContainText("to get on");
+    await capture("Word");
+    await page.touchscreen.tap(100, 80);
+    await expect(dialog).toBeHidden();
+  }
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: pos!.x + 6, y: pos!.y + 8 }],
+  });
+  await page.waitForTimeout(650);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(dialog.getByText("Vocab")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await capture("Vocab");
+  const sheetTop = (await dialog.boundingBox())!.y;
+  await dialog.getByText("Show more words").tap();
+  await expect(dialog.getByText("in", { exact: true })).toBeVisible();
+  await dialog.getByText("Hints").tap();
+  await expect(dialog.getByText(/Infinitiv/)).toHaveCount(0);
+  await dialog.getByText("Another hint").tap();
+  await expect(dialog.getByText(/Infinitiv/)).toBeVisible();
+  await capture("Hints");
+  await dialog.getByText("Translation").tap();
+  await expect(dialog.getByText("He got on the train.")).toBeVisible();
+  await dialog.getByText("Original paragraph").tap();
+  await capture("Translation");
+  expect((await dialog.boundingBox())!.y).toBe(sheetTop);
+  await dialog.getByText("Close").tap();
+  expect(await verb.boundingBox()).toEqual(pos);
+  await page.getByRole("button", { name: "Paragraph", exact: true }).tap();
+  await expect(dialog.getByText("Vocab")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
 });

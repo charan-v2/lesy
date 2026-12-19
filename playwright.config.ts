@@ -3,6 +3,7 @@ export default defineConfig({
   testDir: "tests",
   use: {
     baseURL: "http://127.0.0.1:5173",
+    deviceScaleFactor: 2,
     viewport: { width: 390, height: 700 },
     isMobile: true,
     hasTouch: true,

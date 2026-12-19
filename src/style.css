@@ -30,10 +30,10 @@ strong,
 h1,
 h2,
 p {
-  font-family: Georgia, serif;
+  font-family: Charter, Georgia, "Times New Roman", serif;
 }
 strong {
-  font-size: 28px;
+  font-size: 30px;
   letter-spacing: -1px;
 }
 button {
@@ -67,7 +67,7 @@ section small {
 section p,
 dialog p {
   font-size: 20px;
-  line-height: 1.55;
+  line-height: 1.58;
 }
 section p:last-child {
   font: 15px/1.6 system-ui;
@@ -102,13 +102,13 @@ article {
 article p,
 article h2 {
   margin: 0 0 0.85em;
-  font-size: 21px;
-  line-height: 1.55;
+  font-size: clamp(19px, 5.3vw, 22px);
+  line-height: 1.58;
   orphans: 1;
   widows: 1;
 }
 article h2 {
-  font-size: 28px;
+  font-size: 30px;
   break-after: avoid;
 }
 article,
@@ -130,8 +130,9 @@ dialog {
   background: #fffdf7;
   color: inherit;
   width: 100%;
-  max-height: 58dvh;
-  padding-bottom: 20px;
+  max-height: 65dvh;
+  overflow: hidden;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 dialog::backdrop {
   background: #192d2544;
@@ -148,4 +149,111 @@ dialog::backdrop {
   width: 48px;
   height: 5px;
   border-radius: 5px;
+}
+article h2 {
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  margin-bottom: 1em;
+}
+article p {
+  letter-spacing: 0.005em;
+  text-wrap: pretty;
+}
+dialog[open] > div {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(65dvh - max(16px, env(safe-area-inset-bottom)));
+}
+dialog header {
+  padding: 0 0 12px;
+  font-size: 18px;
+  font-weight: 650;
+}
+dialog header button {
+  background: #e8eee6;
+  color: #215947;
+}
+dialog::backdrop {
+  background: #142b2340;
+}
+.tabs {
+  display: flex;
+  padding: 3px;
+  background: #eeefe9;
+  border-radius: 14px;
+}
+.tabs button {
+  flex: 1;
+  padding: 0 4px;
+  font-size: 14px;
+  background: none;
+  border-radius: 11px;
+}
+.tabs button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #22382c24;
+}
+.content,
+.excerpt {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.excerpt {
+  margin: 0 0 12px;
+  font-size: 24px;
+}
+.definition {
+  padding: 16px 0 8px;
+  border-top: 1px solid #dfe4da;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.content .definition:first-child {
+  border: 0;
+}
+.definition h3 {
+  font:
+    bold 23px Georgia,
+    serif;
+  margin: 0 0 5px;
+}
+summary {
+  cursor: pointer;
+  color: #21634e;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 44px;
+}
+.original {
+  margin-top: 12px;
+  border-top: 1px solid #dfe4da;
+}
+.notice {
+  color: #57655e;
+  line-height: 1.5;
+  padding: 10px 0;
+}
+@media (max-height: 600px) {
+  dialog header {
+    padding-bottom: 4px;
+  }
+  .handle {
+    padding: 8px;
+  }
+  .definition {
+    padding: 8px 0;
+  }
+}
+.paragraph-sheet[open] > div {
+  height: min(520px, 62dvh);
+}
+.paragraph-sheet .content {
+  flex: 1;
+}
+dialog summary,
+dialog button {
+  -webkit-tap-highlight-color: transparent;
+}
+dialog summary:active {
+  color: #103d2e;
 }
