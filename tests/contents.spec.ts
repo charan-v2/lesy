@@ -23,6 +23,9 @@ for (const kind of ["nav", "ncx"] as const)
       const rows = page.locator(".chapters button");
       await open.tap();
       await expect(rows).toHaveCount(3);
+      await expect(page.locator(".toc-source")).toHaveText(
+        "From EPUB · 3 entries",
+      );
       await expect(rows.first()).toHaveAttribute("aria-current", "location");
       await rows.nth(1).tap();
       const fragment = page.getByText("Sternenlicht", { exact: true });
@@ -83,6 +86,9 @@ test("legacy IndexedDB records preserve their saved word and get heading fallbac
   await expect(page.locator("footer small")).toHaveText(/^2 /);
   await page.getByLabel("Table of contents").tap();
   await expect(page.locator(".chapters button")).toHaveCount(2);
+  await expect(page.locator(".toc-source")).toHaveText(
+    "Auto-generated · 2 entries",
+  );
   await page.getByLabel("Close").tap();
   await expect(page.locator("footer small")).toHaveText(/^2 /);
 });

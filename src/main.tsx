@@ -102,19 +102,35 @@ function Reader({
     active.current = null;
     previous.current = null;
   }
+  // Use one whole-pixel column pitch for layout, movement and word lookup.
+  // Rounding the width only during lookup can move the anchor a page away.
+  const stride = useRef(0);
+  const gap = 16;
+  function showPage(destination: number) {
+    flow.current!.style.transform =
+      "translateX(" + -destination * stride.current + "px)";
+    setPage(destination);
+  }
   function position(word: number) {
-    const box = frame.current!,
-      root = flow.current!;
-    const width = root.getBoundingClientRect().width;
-    if (!box.clientWidth || !width) return;
+    const root = flow.current!;
+    const width = Math.floor(frame.current!.getBoundingClientRect().width);
+    if (!width) return;
+    root.style.width = width + "px";
+    stride.current = width + gap;
+    const pages = Math.max(
+      1,
+      Math.round((root.scrollWidth + gap) / stride.current),
+    );
     const target = root.querySelectorAll<HTMLElement>("[data-start]")[word];
     const offset = target
       ? target.getBoundingClientRect().left - root.getBoundingClientRect().left
       : 0;
-    const pages = Math.max(1, Math.round(root.scrollWidth / width));
     setCount(pages);
-    setPage(
-      Math.max(0, Math.min(Math.floor((offset + 0.5) / width), pages - 1)),
+    showPage(
+      Math.max(
+        0,
+        Math.min(Math.floor((offset + 0.5) / stride.current), pages - 1),
+      ),
     );
   }
   function jump(word: number) {
@@ -126,6 +142,7 @@ function Reader({
     const box = frame.current!;
     save(item.word);
     const observer = new ResizeObserver(() => position(anchor.current));
+    position(anchor.current);
     observer.observe(box);
     function multi(e: globalThis.PointerEvent) {
       if (!e.isPrimary) cancel();
@@ -222,7 +239,7 @@ function Reader({
     const root = flow.current!;
     const nodes = root.querySelectorAll<HTMLElement>("[data-start]");
     const left =
-      root.getBoundingClientRect().left + destination * root.clientWidth;
+      root.getBoundingClientRect().left + destination * stride.current;
     let low = 0,
       high = nodes.length;
     while (low < high) {
@@ -236,7 +253,7 @@ function Reader({
     const destination = Math.max(0, Math.min(next, count - 1));
     if (destination === page) return;
     save(firstWord(destination).index);
-    setPage(destination);
+    showPage(destination);
   }
   function inspect() {
     const { node } = firstWord(page);
@@ -280,7 +297,7 @@ function Reader({
           lang="de"
           tabIndex={-1}
           ref={flow}
-          style={{ transform: "translateX(" + -100 * page + "%)" }}
+          style={{ columnGap: gap }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerCancel={cancel}
@@ -365,7 +382,16 @@ function Reader({
               </svg>
             </button>
           </header>
-          {list && <Contents list={list} jump={jump} />}
+          {list && (
+            <>
+              <small className="toc-source">
+                {book.contents?.length ? "From EPUB" : "Auto-generated"} ·{" "}
+                {list.rows.length}{" "}
+                {list.rows.length === 1 ? "entry" : "entries"}
+              </small>
+              <Contents list={list} jump={jump} />
+            </>
+          )}
           {selection && !isSample && (
             <Imported
               key={[

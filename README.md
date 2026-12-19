@@ -15,7 +15,7 @@ npm run dev
 
 Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
 
-Tap the list icon at top right for **Table of contents**. The checkmark identifies the section containing your saved word. Choose a chapter or subsection to jump to its page. Lesy reads EPUB 3 navigation first, then EPUB 2 NCX, then falls back to headings and spine chapters.
+Tap the list icon at top right for **Table of contents**. The checkmark identifies the section containing your saved word. The count includes rows above and below the visible list. **From EPUB** indicates publisher links and **Auto-generated** indicates the fallback list. Choose a chapter or subsection to jump to its page. Lesy reads EPUB 3 navigation first, then EPUB 2 NCX, then falls back to headings and spine chapters.
 
 Existing imports retain their saved words and get the fallback list. Their original navigation files were never stored. Import the original EPUB again for publisher links. This creates a separate entry starting at the beginning and preserves the old one. Library storage is specific to the browser and origin, so a different preview hostname has a separate shelf.
 

@@ -75,8 +75,7 @@ aside {
 }
 article {
   height: 100%;
-  column-width: 100vw;
-  column-gap: 0;
+  column-count: 1;
   column-fill: auto;
   touch-action: pan-y pinch-zoom;
   -webkit-user-select: none;
@@ -397,4 +396,9 @@ article .selected .prose {
 }
 .chapters button:focus-visible {
   outline-offset: -3px;
+}
+
+.toc-source {
+  color: #53685f;
+  padding-bottom: 12px;
 }
