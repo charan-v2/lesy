@@ -1,4 +1,4 @@
-import { SaxesParser } from "saxes";
+import { epub, epubXml } from "./epubXml";
 import type { Book } from "./reader";
 
 export type Location = { block: number; offset: number };
@@ -26,22 +26,27 @@ export function localLink(base: string, href: string) {
 
 type Link = { label: string; href: string; depth: number; fallback?: string };
 function links(xml: string, ncx: boolean) {
-  const parser = new SaxesParser();
+  const parser = epubXml();
   const out: Link[] = [],
     stack: Link[] = [];
   let inside = 0,
     level = 0,
     depth = 0,
     caption: Link | undefined;
-  parser.on("opentag", ({ attributes: a, name: raw }) => {
-    const name = raw.split(":").pop();
+  parser.on("opentag", ({ attributes: a, local: name }) => {
     level++;
     if (
       !inside &&
       (ncx
         ? name === "navMap"
         : name === "nav" &&
-          (/\btoc\b/.test(a["epub:type"] ?? "") || a.role === "doc-toc"))
+          (Object.values(a).some(
+            (attr) =>
+              attr.uri === epub &&
+              attr.local === "type" &&
+              attr.value.split(/\s+/).includes("toc"),
+          ) ||
+            a.role?.value === "doc-toc"))
     )
       inside = level;
     if (!inside) return;
@@ -52,21 +57,22 @@ function links(xml: string, ncx: boolean) {
         out.push(point);
       }
       if (name === "navLabel") caption = stack.at(-1);
-      if (name === "content" && stack.length) stack.at(-1)!.href = a.src ?? "";
+      if (name === "content" && stack.length)
+        stack.at(-1)!.href = a.src?.value ?? "";
     } else {
       if (name === "ol") depth++;
       if (name === "a") {
         caption = {
           label: "",
-          href: a.href ?? "",
-          fallback: a["aria-label"] || a.title,
+          href: a.href?.value ?? "",
+          fallback: a["aria-label"]?.value || a.title?.value,
           depth: Math.max(0, depth - 1),
         };
         out.push(caption);
       }
     }
     if (caption && name === "img" && a.alt && !caption.fallback)
-      caption.fallback = a.alt;
+      caption.fallback = a.alt.value;
     if (out.length > 10000) throw Error();
   });
   function append(text: string) {
@@ -75,7 +81,7 @@ function links(xml: string, ncx: boolean) {
   parser.on("text", append);
   parser.on("cdata", append);
   parser.on("closetag", (tag) => {
-    const name = tag.name.split(":").pop();
+    const name = tag.local;
     if (inside) {
       if (name === (ncx ? "navLabel" : "a")) caption = undefined;
       if (ncx && name === "navPoint") stack.pop();

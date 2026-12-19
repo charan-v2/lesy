@@ -7,7 +7,7 @@ import {
   type Location,
 } from "./navigation";
 import { ZipReader, Uint8ArrayReader, TextWriter } from "@zip.js/zip.js";
-import { SaxesParser } from "saxes";
+import { dc, epubXml } from "./epubXml";
 
 export type Passage = {
   spine: number;
@@ -24,7 +24,7 @@ export function words(text: string) {
 
 // Parse as data only. No book nodes, URLs or styles enter the browser DOM.
 function parse(xml: string) {
-  const parser = new SaxesParser();
+  const parser = epubXml();
   const anchors = new Map<string, Location>();
   let nav = "",
     ncx = "",
@@ -57,12 +57,13 @@ function parse(xml: string) {
       }
     }
   }
-  parser.on("opentag", ({ name: raw, attributes: a }) => {
-    const name = raw.split(":").pop()!;
+  parser.on("opentag", ({ local: name, uri, attributes }) => {
     if (skip) {
       skip++;
       return;
     }
+    const a: Record<string, string> = Object.create(null);
+    for (const attr of Object.values(attributes)) a[attr.name] = attr.value;
     if (name === "html") remember(a, name);
     if (
       /^(script|style|svg|iframe|object|audio|video|noscript)$/.test(name) ||
@@ -81,7 +82,7 @@ function parse(xml: string) {
     }
     if (name === "spine") toc = a.toc;
     if (name === "itemref") order.push(a.idref);
-    if (raw === "dc:title") inTitle = true;
+    if (name === "title" && uri === dc) inTitle = true;
     if (name === "body") body = true;
     if (body && name === "br" && !buffer.endsWith(" ")) buffer += " ";
     if (body && boundary.test(name)) {
@@ -101,13 +102,12 @@ function parse(xml: string) {
   }
   parser.on("text", append);
   parser.on("cdata", append);
-  parser.on("closetag", ({ name: raw }) => {
-    const name = raw.split(":").pop()!;
+  parser.on("closetag", ({ local: name, uri }) => {
     if (skip) {
       skip--;
       return;
     }
-    if (raw === "dc:title") inTitle = false;
+    if (name === "title" && uri === dc) inTitle = false;
     if (body && (boundary.test(name) || name === "body")) {
       flush();
       heading = false;

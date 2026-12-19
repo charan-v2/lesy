@@ -29,6 +29,8 @@ The built-in story always uses handwritten notes. Imported books have optional c
 
 The adapter extracts prose from UTF-8 XHTML in spine order. It drops styling, images and scripts and never fetches book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
 
+See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local renderer results and migration constraints. XHTML 1.x support includes Latin-1 and common typographic character names with a standard public doctype. Lesy does not load external DTDs.
+
 ## Contextual help for imports
 
 The default Vite app has no model connection. Stop Vite before running the local reader on the same port. Use Node 24 and open `http://127.0.0.1:5173` exactly. No account or key is needed for the demo.
