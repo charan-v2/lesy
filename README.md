@@ -23,7 +23,7 @@ Tap the list icon at top right for **Table of contents**. The checkmark identifi
 
 Double-tap a word for a German note where available. Tap **English** for the gloss. Try either “stieg” or “ein” in the train sentence.
 
-Hold a paragraph for **Vocab**, **Hints** and **Translation**. The **Paragraph** button opens the first visible block. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
+Hold a paragraph for **Vocab**, **Hints** and **Translation**. For the first visible block, choose **Table of contents → Paragraph help**. Turn pages by swiping, pressing the left or right arrow key, or using the arrows in **Table of contents**. The header shows the chapter at the saved word when known. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
 
 The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 

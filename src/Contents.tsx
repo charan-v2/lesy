@@ -3,7 +3,7 @@ import type { Book } from "./reader";
 
 // Resolve stored text locations against the same rendered words used for resume.
 // A fragment inside an inline run can be several pages into one paragraph.
-export function outline(book: Book, root: HTMLElement, anchor: number) {
+export function outline(book: Book, root: HTMLElement) {
   const nodes = root.querySelectorAll<HTMLElement>("[data-start]");
   function locate({ block, offset }: Chapter) {
     let low = 0,
@@ -20,15 +20,14 @@ export function outline(book: Book, root: HTMLElement, anchor: number) {
     }
     return low;
   }
-  const rows = contents(book)
+  return contents(book)
     .map((chapter) => ({ ...chapter, word: locate(chapter) }))
     .filter((row) => row.word < nodes.length);
-  let current = 0;
+}
+export function atWord(rows: ReturnType<typeof outline>, anchor: number) {
+  let current = -1;
   rows.forEach(({ word }, i) => {
-    if (
-      word <= anchor &&
-      (rows[current].word > anchor || word > rows[current].word)
-    )
+    if (word <= anchor && (current < 0 || word > rows[current].word))
       current = i;
   });
   return { rows, current };
@@ -38,7 +37,7 @@ export function Contents({
   list,
   jump,
 }: {
-  list: ReturnType<typeof outline>;
+  list: ReturnType<typeof atWord>;
   jump: (word: number) => void;
 }) {
   return (

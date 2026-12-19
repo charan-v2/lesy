@@ -1,4 +1,4 @@
-import { Contents, outline } from "./Contents";
+import { Contents, outline, atWord } from "./Contents";
 import { Imported } from "./Imported";
 import { Home } from "./Home";
 import { mark, sample, type Item } from "./library";
@@ -67,7 +67,9 @@ function Reader({
   item: Item;
   home: () => void;
 }) {
-  const [list, setList] = useState<ReturnType<typeof outline>>();
+  const [list, setList] = useState<ReturnType<typeof atWord>>();
+  const rows = useRef<ReturnType<typeof outline>>([]);
+  const [chapter, setChapter] = useState<string>();
   useLayoutEffect(() => {
     if (!list) return;
     const sheet = dialog.current!;
@@ -79,6 +81,15 @@ function Reader({
   const [failed, setFailed] = useState(false);
   function save(word: number) {
     anchor.current = word;
+    const location = atWord(rows.current, word);
+    const row = location.rows[location.current];
+    setChapter(
+      row &&
+        (book.contents?.length || book.passages[row.block]?.heading) &&
+        row.label !== book.title
+        ? row.label
+        : undefined,
+    );
     mark(item, word).catch(() => setFailed(true));
   }
   const frame = useRef<HTMLDivElement>(null),
@@ -140,6 +151,7 @@ function Reader({
   }
   useLayoutEffect(() => {
     const box = frame.current!;
+    rows.current = outline(book, flow.current!);
     save(item.word);
     const observer = new ResizeObserver(() => position(anchor.current));
     position(anchor.current);
@@ -162,7 +174,9 @@ function Reader({
       ? block
       : block.querySelector('[data-start="' + selection.start + '"]');
     chosen?.classList.add("selected");
-    dialog.current!.showModal();
+    if (dialog.current!.open)
+      dialog.current!.querySelector<HTMLButtonElement>(".close")?.focus();
+    else dialog.current!.showModal();
     return () => chosen?.classList.remove("selected");
   }, [selection]);
   function down(e: PointerEvent) {
@@ -259,20 +273,46 @@ function Reader({
     const { node } = firstWord(page);
     if (node) select(hit(node, book, true));
   }
+  useLayoutEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        dialog.current?.open ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        e.defaultPrevented
+      )
+        return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        turn(page + (e.key === "ArrowRight" ? 1 : -1));
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [page, count]);
+  function turnFromSheet(delta: number) {
+    dialog.current?.close();
+    turn(page + delta);
+  }
   return (
     <>
       <header className="reader-head">
         <button aria-label="Lesy library" onClick={home}>
           <strong>Lesy</strong>
         </button>
-        <div>{book.title}</div>
+        <div>
+          <span>{book.title}</span>
+          {chapter && <small>{chapter}</small>}
+        </div>
         <button
           className="toc-button"
           aria-label="Table of contents"
           aria-haspopup="dialog"
           onClick={() => {
             cancel();
-            setList(outline(book, flow.current!, anchor.current));
+            setList(atWord(rows.current, anchor.current));
           }}
         >
           <svg
@@ -308,24 +348,9 @@ function Reader({
         </article>
       </div>
       <footer>
-        <button
-          aria-label="Previous page"
-          disabled={!page}
-          onClick={() => turn(page - 1)}
-        >
-          ←
-        </button>
-        <button onClick={inspect}>Paragraph</button>
         <small aria-live="polite">
           {page + 1} / {count}
         </small>
-        <button
-          aria-label="Next page"
-          disabled={page === count - 1}
-          onClick={() => turn(page + 1)}
-        >
-          →
-        </button>
       </footer>
       <dialog
         aria-label={list ? "Table of contents" : "Reading companion"}
@@ -334,6 +359,7 @@ function Reader({
         }
         ref={dialog}
         onClose={() => {
+          if (dialog.current?.open) return;
           setList(undefined);
           select(undefined);
           flow.current?.focus({ preventScroll: true });
@@ -384,6 +410,34 @@ function Reader({
           </header>
           {list && (
             <>
+              <div
+                className="reading-controls"
+                role="group"
+                aria-label="Reading controls"
+              >
+                <button
+                  aria-label="Previous page"
+                  disabled={!page}
+                  onClick={() => turnFromSheet(-1)}
+                >
+                  ←
+                </button>
+                <button
+                  onClick={() => {
+                    setList(undefined);
+                    inspect();
+                  }}
+                >
+                  Paragraph help
+                </button>
+                <button
+                  aria-label="Next page"
+                  disabled={page === count - 1}
+                  onClick={() => turnFromSheet(1)}
+                >
+                  →
+                </button>
+              </div>
               <small className="toc-source">
                 {book.contents?.length ? "From EPUB" : "Auto-generated"} ·{" "}
                 {list.rows.length}{" "}

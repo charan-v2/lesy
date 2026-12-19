@@ -33,7 +33,8 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await page.getByRole("button", { name: "Close" }).tap();
   await expect(page.locator("article")).toBeFocused();
   await expect(page.locator(".selected")).toHaveCount(0);
-  await page.getByLabel("Next page").tap();
+  await expect(page.locator("article")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
   await expect(page.locator("footer small")).toHaveText(/^2 /);
   await page.getByLabel("Lesy library").tap();
   const imported = page.getByRole("button", { name: /Imported EPUB/ });
@@ -93,9 +94,10 @@ test("swipes cancel holds and a last-line hold selects across pages", async ({
   );
   await page.getByRole("button", { name: "Close" }).tap();
   expect(await last()).toEqual(pos);
-  await page.getByLabel("Next page").tap();
+  await expect(page.locator("article")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
   await expect(indicator).toHaveText(/^2 /);
-  await page.getByLabel("Previous page").tap();
+  await page.keyboard.press("ArrowLeft");
   expect(await last()).toEqual(pos);
 });
 test("each word fits on exactly one page on a short screen", async ({
@@ -107,7 +109,6 @@ test("each word fits on exactly one page on a short screen", async ({
   await expect(page.locator("footer small")).toHaveText(/^1 \/ [2-9]/);
   const spans = page.locator("article [data-start]");
   const seen: number[] = [];
-  const next = page.getByLabel("Next page");
   do {
     seen.push(
       ...(await spans.evaluateAll((nodes) => {
@@ -123,8 +124,12 @@ test("each word fits on exactly one page on a short screen", async ({
         });
       })),
     );
-    if (await next.isDisabled()) break;
-    await next.tap();
+    const [current, total] = (
+      await page.locator("footer small").innerText()
+    ).split(" / ");
+    if (current === total) break;
+    await expect(page.locator("article")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
   } while (true);
   expect(seen).toEqual(
     Array.from({ length: await spans.count() }, (_, i) => i),
@@ -146,7 +151,7 @@ test("sample reveals help on request and keeps the page still", async ({
   };
   await expect(page.locator("footer small")).toHaveText(/^1 \/ [2-9]/);
   await expect(page.locator("main > header")).toHaveText(
-    "LesyDas letzte Licht",
+    "LesyDas letzte LichtAm Bahnhof",
   );
   await expect(page.getByRole("button", { name: "Import EPUB" })).toHaveCount(
     0,
@@ -198,7 +203,8 @@ test("sample reveals help on request and keeps the page still", async ({
   expect((await dialog.boundingBox())!.y).toBe(sheetTop);
   await dialog.getByRole("button", { name: "Close" }).tap();
   expect(await verb.boundingBox()).toEqual(pos);
-  await page.getByRole("button", { name: "Paragraph", exact: true }).tap();
+  await page.getByRole("button", { name: "Table of contents" }).tap();
+  await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   await expect(dialog.getByText("Vocab")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -212,7 +218,8 @@ test("library launch and sample resume after reflow", async ({ page }) => {
   if (process.env.LESY_CAPTURE)
     await page.screenshot({ path: "/tmp/Lesy-Library-Home.png" });
   await page.getByText("Das letzte Licht").tap();
-  await page.getByLabel("Next page").tap();
+  await expect(page.locator("article")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
   const word = await page
     .locator("article [data-start]")
     .evaluateAll((nodes) => {

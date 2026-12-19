@@ -41,7 +41,8 @@ test("actual local demo, retry, paragraph reuse and exact word context", async (
     if (r.method() === "POST") posts.push(r.postDataJSON());
   });
   await importBook(page);
-  await page.getByRole("button", { name: "Paragraph", exact: true }).tap();
+  await page.getByRole("button", { name: "Table of contents" }).tap();
+  await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   const dialog = page.getByRole("dialog");
   const close = dialog.getByLabel("Close");
   await expect(dialog.getByText("Show demo")).toBeVisible();

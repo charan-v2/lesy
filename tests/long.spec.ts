@@ -106,8 +106,7 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   const early = await checkPage(page);
   expect(early.total).toBeGreaterThan(700);
   expect(Number.isInteger(early.width)).toBe(false);
-  const next = page.getByLabel("Next page");
-  await next.tap();
+  await page.keyboard.press("ArrowRight");
   expect((await checkPage(page)).visible[0]).toBe(early.visible.at(-1)! + 1);
   await open.tap();
   await page.getByRole("button", { name: "Weg 86", exact: true }).tap();
@@ -122,10 +121,11 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   await expect(page.locator(".chapters [aria-current]")).toBeInViewport();
   expect((await checkPage(page)).visible).toEqual(jump.visible);
   await page.getByLabel("Close").tap();
-  await next.tap();
+  await page.keyboard.press("ArrowRight");
   const late = await checkPage(page);
   expect(late.visible[0]).toBe(jump.visible.at(-1)! + 1);
-  await page.getByRole("button", { name: "Paragraph", exact: true }).tap();
+  await page.getByRole("button", { name: "Table of contents" }).tap();
+  await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   await expect(page.locator("article .selected")).toHaveAttribute(
     "data-index",
     String(late.visible[0]),
@@ -144,7 +144,7 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   );
   const resized = await checkPage(page);
   expect(resized.visible).toContain(late.visible[0]);
-  await page.getByLabel("Previous page").tap();
+  await page.keyboard.press("ArrowLeft");
   expect((await checkPage(page)).visible.at(-1)).toBe(resized.visible[0] - 1);
   await open.tap();
   await page.getByRole("button", { name: "Weg 0", exact: true }).tap();

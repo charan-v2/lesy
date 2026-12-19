@@ -1,7 +1,14 @@
 import { ZipWriter, Uint8ArrayWriter, TextReader } from "@zip.js/zip.js";
 
 export async function navFixture(
-  kind: "both" | "ncx" | "missing" | "malformed" | "invalid" | "nav" = "nav",
+  kind:
+    | "preface"
+    | "both"
+    | "ncx"
+    | "missing"
+    | "malformed"
+    | "invalid"
+    | "nav" = "nav",
 ) {
   const zip = new ZipWriter(new Uint8ArrayWriter());
   const bad = [
@@ -33,7 +40,14 @@ export async function navFixture(
     "OPS/b.xhtml":
       '<html><body><section id="start"><h1>Hafen</h1><p>Endlich da.</p></section></body></html>',
   };
-  if (kind !== "missing")
+  if (kind === "preface") {
+    entries["OPS/book.opf"] = entries["OPS/book.opf"].replace(
+      "Die Reise",
+      "Die Reise durch die leisen Straßen der alten Hafenstadt",
+    );
+    entries["OPS/aux/nav.xhtml"] =
+      '<nav epub:type="toc"><a href="../a.xhtml#spät">Unter dem Sternenhimmel am Ende der langen Reise</a></nav>';
+  } else if (kind !== "missing")
     entries["OPS/aux/nav.xhtml"] =
       kind === "invalid"
         ? '<nav epub:type="toc"><a href="junk">Bad</a></nav>'

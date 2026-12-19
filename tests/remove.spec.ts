@@ -44,17 +44,17 @@ test("cancel, remove one import, then import the exact file from the start", asy
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
   const home = page.getByLabel("Lesy library");
-  const next = page.getByLabel("Next page");
   const indicator = page.locator("footer small");
   const sample = page.getByText("Das letzte Licht", { exact: true });
   const remove = page.getByRole("button", { name: "Remove Fernwege" });
   const dialog = page.getByRole("dialog");
   const open = page.getByRole("button", { name: "Table of contents" });
   await sample.tap();
-  await next.tap();
+  await expect(page.locator("article")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
   await home.tap();
   await pick(page, await navFixture());
-  await next.tap();
+  await page.keyboard.press("ArrowRight");
   await home.tap();
   await expect(sample).toBeVisible();
   const original = await keys(page);
@@ -86,7 +86,7 @@ test("cancel, remove one import, then import the exact file from the start", asy
   await dialog.getByRole("button", { name: "Remove book" }).tap();
   await expect(remove).toHaveCount(0);
   expect(await keys(page)).toEqual(original);
-  await otherTab.getByLabel("Previous page").tap();
+  await otherTab.keyboard.press("ArrowLeft");
   await expect(otherTab.locator("footer small")).not.toHaveText(saved);
   await otherTab.close();
   await page.reload();
@@ -117,7 +117,7 @@ test("aborted deletion rolls back both stores, warns the reader and permits retr
 }) => {
   await page.goto("/");
   await pick(page, await navFixture());
-  await page.getByLabel("Next page").tap();
+  await page.keyboard.press("ArrowRight");
   await page.getByLabel("Lesy library").tap();
   const remove = page.getByRole("button", { name: "Remove Die Reise" });
   await remove.tap();

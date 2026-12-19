@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { navFixture, chapterFixture } from "./navFixture";
-async function load(page: Page, kind: "ncx" | "nav" | "missing" = "nav") {
+async function load(
+  page: Page,
+  kind: "preface" | "ncx" | "nav" | "missing" = "nav",
+) {
   const file = await navFixture(kind);
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
@@ -12,7 +15,9 @@ async function load(page: Page, kind: "ncx" | "nav" | "missing" = "nav") {
     mimeType: "application/epub+zip",
     buffer: Buffer.from(await file.arrayBuffer()),
   });
-  await expect(page.getByText("Anfang", { exact: true })).toBeInViewport();
+  await expect(
+    page.locator("article").getByText("Anfang", { exact: true }),
+  ).toBeInViewport();
 }
 for (const kind of ["nav", "ncx"] as const)
   test(
@@ -30,11 +35,17 @@ for (const kind of ["nav", "ncx"] as const)
       await rows.nth(1).tap();
       const fragment = page.getByText("Sternenlicht", { exact: true });
       await expect(fragment).toBeInViewport();
+      await expect(page.locator(".reader-head small")).toHaveText(
+        kind === "nav" ? "Später" : "Abschnitt",
+      );
       await expect(page.locator("article")).toBeFocused();
       await page.getByLabel("Lesy library").tap();
       await page.reload();
       await page.getByText("Die Reise").tap();
       await expect(fragment).toBeInViewport();
+      await expect(page.locator(".reader-head small")).toHaveText(
+        kind === "nav" ? "Später" : "Abschnitt",
+      );
       await open.tap();
       await expect(rows.nth(1)).toHaveAttribute("aria-current", "location");
       await rows.last().tap();
@@ -56,7 +67,7 @@ test("legacy IndexedDB records preserve their saved word and get heading fallbac
   page,
 }) => {
   await load(page);
-  await page.getByLabel("Next page").tap();
+  await page.keyboard.press("ArrowRight");
   await page.getByLabel("Lesy library").tap();
   await expect(page.getByText("Die Reise")).toBeVisible();
   await page.evaluate(
@@ -197,4 +208,53 @@ test("reimport repairs a saved two-entry index and keeps the original late posit
   await expect(page.locator("footer small")).toHaveText(/^1 /);
   await home.tap();
   await expect(page.getByText("Fernwege")).toHaveCount(2);
+});
+
+test("compact reader shows only known chapters and offers non-swipe controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await load(page, "preface");
+  const open = page.getByRole("button", { name: "Table of contents" });
+  const chapter = page.locator(".reader-head small");
+  await expect(chapter).toHaveCount(0);
+  await expect(page.locator("footer")).toHaveText(/^1 \/ \d+$/);
+  await expect(page.locator("footer button")).toHaveCount(0);
+  const count = await page.locator("footer small").boundingBox();
+  expect(Math.abs(count!.x + count!.width / 2 - 160)).toBeLessThan(1);
+  await open.tap();
+  await expect(page.locator(".chapters [aria-current]")).toHaveCount(0);
+  await page.getByLabel("Next page").tap();
+  await expect(page.locator("footer")).toHaveText(/^2 /);
+  await open.tap();
+  await page.getByLabel("Previous page").tap();
+  await expect(page.locator("footer")).toHaveText(/^1 /);
+  await expect(page.locator("article")).toBeFocused();
+  await open.press("Enter");
+  await page.getByRole("button", { name: "Paragraph help" }).press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Reading companion" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Close")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await open.tap();
+  await page.locator(".chapters button").first().tap();
+  await expect(chapter).toHaveText(
+    "Unter dem Sternenhimmel am Ende der langen Reise",
+  );
+  await expect(page.locator(".reader-head span")).toHaveText(
+    "Die Reise durch die leisen Straßen der alten Hafenstadt",
+  );
+  for (const line of [chapter, page.locator(".reader-head span")]) {
+    expect(
+      await line.evaluate(
+        (el) =>
+          el.scrollWidth > el.clientWidth &&
+          getComputedStyle(el).textOverflow === "ellipsis",
+      ),
+    ).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });
