@@ -483,6 +483,15 @@ dialog.contents-page {
   flex: 1 1 0;
   min-height: 0;
 }
+.printed-link {
+  color: #215947;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+.printed-link:focus-visible {
+  outline: 2px solid currentColor;
+}
 .chapter-start {
   -webkit-column-break-before: always;
   break-before: column;

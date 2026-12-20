@@ -1,5 +1,6 @@
 import { chapterStarts } from "./navigation";
-import { Contents, outline, atWord } from "./Contents";
+import { printedContents, type PrintedLink } from "./printed";
+import { Contents, outline, atWord, wordIndex } from "./Contents";
 import { Imported } from "./Imported";
 import { Home } from "./Home";
 import { mark, sample, type Item } from "./library";
@@ -11,6 +12,7 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import { words, type Book, type Passage } from "./reader";
 import "./style.css";
@@ -25,8 +27,50 @@ function App() {
   );
 }
 
+// Keep the original word spans and offsets, including across inline emphasis.
+function prose(text: string, links: PrintedLink[] = []) {
+  const output: ReactNode[] = [];
+  let part: ReactNode[] = [];
+  let i = 0;
+  function finish() {
+    const link = links[i++];
+    if (part.length) {
+      output.push(
+        <a
+          key={"link" + i}
+          className="printed-link"
+          href={"#passage-" + link.target.block}
+          data-block={link.target.block}
+          data-offset={link.target.offset}
+          draggable={false}
+        >
+          {part}
+        </a>,
+      );
+      part = [];
+    }
+  }
+  for (const { segment, index, isWordLike } of words(text)) {
+    while (links[i] && index >= links[i].end) finish();
+    const list = links[i] && index >= links[i].start ? part : output;
+    list.push(
+      isWordLike ? (
+        <span key={index} data-start={index}>
+          {segment}
+        </span>
+      ) : (
+        segment
+      ),
+    );
+  }
+  if (part.length) finish();
+  return output;
+}
+
 const Text = memo(({ book }: { book: Book }) => {
   const starts = chapterStarts(book);
+  const printed = book.printed ?? printedContents(book);
+  for (const i of printed.starts) if (i > 0) starts.add(i);
   return (
     <>
       {book.passages.map(({ heading, text }, i) => {
@@ -36,18 +80,9 @@ const Text = memo(({ book }: { book: Book }) => {
             className={starts.has(i) ? "chapter-start" : undefined}
             key={i}
             data-index={i}
+            id={"passage-" + i}
           >
-            <span className="prose">
-              {words(text).map(({ segment, index, isWordLike }) =>
-                isWordLike ? (
-                  <span key={index} data-start={index}>
-                    {segment}
-                  </span>
-                ) : (
-                  segment
-                ),
-              )}
-            </span>
+            <span className="prose">{prose(text, printed.links[i])}</span>
           </Tag>
         );
       })}
@@ -120,6 +155,7 @@ function Reader({
     timer: number;
     moved: boolean;
     held: boolean;
+    link: HTMLAnchorElement | null;
   } | null>(null);
   const drag = useRef(0);
   function cancel() {
@@ -135,6 +171,13 @@ function Reader({
     controls.current?.hidePopover?.();
     flow.current!.style.transform =
       "translateX(" + -destination * stride.current + "px)";
+    const bounds = frame.current!.getBoundingClientRect();
+    for (const link of flow.current!.querySelectorAll<HTMLElement>(
+      ".printed-link",
+    )) {
+      const rect = link.getBoundingClientRect();
+      link.inert = rect.right <= bounds.left || rect.left >= bounds.right;
+    }
     setPage(destination);
   }
   function position(word: number) {
@@ -162,8 +205,19 @@ function Reader({
   function jump(word: number) {
     save(word);
     position(word);
-    jumped.current = true;
-    contentsView.current!.close();
+    if (contentsView.current?.open) {
+      jumped.current = true;
+      contentsView.current.close();
+    } else flow.current?.focus({ preventScroll: true });
+  }
+  function follow(link: HTMLAnchorElement) {
+    cancel();
+    const nodes = flow.current!.querySelectorAll<HTMLElement>("[data-start]");
+    const word = wordIndex(nodes, {
+      block: Number(link.dataset.block),
+      offset: Number(link.dataset.offset),
+    });
+    if (word < nodes.length) jump(word);
   }
   useLayoutEffect(() => {
     const box = frame.current!;
@@ -202,7 +256,9 @@ function Reader({
     )
       return;
     const target = e.target as HTMLElement;
-    const paragraph = target.closest(".prose") && hit(target, book, true);
+    const link = target.closest<HTMLAnchorElement>(".printed-link");
+    const paragraph =
+      !link && target.closest(".prose") && hit(target, book, true);
     e.currentTarget.setPointerCapture(e.pointerId);
     active.current = {
       id: e.pointerId,
@@ -210,11 +266,12 @@ function Reader({
       y: e.clientY,
       moved: false,
       held: false,
+      link,
       timer: window.setTimeout(() => {
-        if (active.current && paragraph) {
+        if (active.current && (paragraph || link)) {
           active.current.held = true;
           previous.current = null;
-          select(paragraph);
+          if (paragraph) select(paragraph);
         }
       }, 550),
     };
@@ -252,6 +309,11 @@ function Reader({
       e.clientX,
       e.clientY,
     ) as HTMLElement | null;
+    if (a.link) {
+      e.preventDefault();
+      if (target && a.link.contains(target)) follow(a.link);
+      return;
+    }
     const word = target && hit(target, book, false);
     if (
       word &&
@@ -360,6 +422,17 @@ function Reader({
       )}
       <div
         className="reading-surface"
+        onClick={(e) => {
+          const link = (e.target as HTMLElement).closest<HTMLAnchorElement>(
+            ".printed-link",
+          );
+          if (link) {
+            e.preventDefault();
+            // Captured pointer gestures are handled in up(). Keyboard and
+            // assistive technology activate the native link through click.
+            if (e.detail === 0) follow(link);
+          }
+        }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerCancel={cancel}

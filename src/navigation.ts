@@ -1,4 +1,5 @@
 import { epub, epubXml } from "./epubXml";
+import type { SaxesTagNS } from "saxes";
 import type { Book } from "./reader";
 
 export type Location = { block: number; offset: number };
@@ -24,8 +25,29 @@ export function localLink(base: string, href: string) {
   };
 }
 
+export function isContents(a: SaxesTagNS["attributes"]) {
+  return (
+    a.role?.value === "doc-toc" ||
+    Object.values(a).some(
+      (attr) =>
+        attr.uri === epub &&
+        attr.local === "type" &&
+        attr.value.split(/\s+/).includes("toc"),
+    )
+  );
+}
+
+export function resolveTarget(base: string, href: string, targets: Targets) {
+  try {
+    const { path, id } = localLink(base, href);
+    return targets.get(path)?.get(id);
+  } catch {
+    return undefined;
+  }
+}
+
 type Link = { label: string; href: string; depth: number; fallback?: string };
-function links(xml: string, ncx: boolean) {
+function links(xml: string, ncx: boolean, landmarks: string[]) {
   const parser = epubXml();
   const out: Link[] = [],
     stack: Link[] = [];
@@ -35,19 +57,9 @@ function links(xml: string, ncx: boolean) {
     caption: Link | undefined;
   parser.on("opentag", ({ attributes: a, local: name }) => {
     level++;
-    if (
-      !inside &&
-      (ncx
-        ? name === "navMap"
-        : name === "nav" &&
-          (Object.values(a).some(
-            (attr) =>
-              attr.uri === epub &&
-              attr.local === "type" &&
-              attr.value.split(/\s+/).includes("toc"),
-          ) ||
-            a.role?.value === "doc-toc"))
-    )
+    if (!ncx && name === "a" && a.href && isContents(a))
+      landmarks.push(a.href.value);
+    if (!inside && (ncx ? name === "navMap" : name === "nav" && isContents(a)))
       inside = level;
     if (!inside) return;
     if (ncx) {
@@ -99,22 +111,17 @@ export function declared(
   ncx: boolean,
   base: string,
   targets: Targets,
+  landmarks: string[] = [],
 ) {
   const result: Chapter[] = [];
-  for (const link of links(xml, ncx)) {
+  for (const link of links(xml, ncx, landmarks)) {
     const label = (link.label.trim() || link.fallback || "")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 240);
     if (!label) continue;
-    try {
-      const { path, id } = localLink(base, link.href);
-      const point = targets.get(path)?.get(id);
-      if (point)
-        result.push({ ...point, label, depth: Math.min(3, link.depth) });
-    } catch {
-      /* A bad URI must not discard the rest of the table. */
-    }
+    const point = resolveTarget(base, link.href, targets);
+    if (point) result.push({ ...point, label, depth: Math.min(3, link.depth) });
   }
   return result;
 }
@@ -153,12 +160,14 @@ export function combine(primary: Chapter[], additional: Chapter[]) {
   );
 }
 
+export const preliminary =
+  /^(cover|front cover|umschlag|einband|titel|titelseite|title page|copyright|impressum|widmung|dedication|inhalt|inhaltsverzeichnis|contents|table of contents|front matter)$/i;
+
 // Only publisher targets at the beginning of a block can safely split columns.
 // Common preliminary pages are often listed at the same depth as chapters.
 export function chapterStarts(book: Book) {
   const starts = new Set<number>();
-  const preliminary =
-    /^(cover|front cover|umschlag|einband|titel|titelseite|title page|copyright|impressum|widmung|dedication|inhalt|inhaltsverzeichnis|contents|table of contents|front matter)$/i;
+
   for (const { block, offset, depth, label } of book.contents ?? []) {
     if (
       block > 0 &&

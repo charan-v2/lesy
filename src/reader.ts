@@ -1,5 +1,7 @@
 import {
   declared,
+  isContents,
+  resolveTarget,
   combine,
   localLink,
   type Chapter,
@@ -7,6 +9,7 @@ import {
   type Location,
 } from "./navigation";
 import { ZipReader, Uint8ArrayReader, TextWriter } from "@zip.js/zip.js";
+import { printedContents, type Printed, type SourceLink } from "./printed";
 import { dc, epubXml } from "./epubXml";
 
 export type Passage = {
@@ -15,7 +18,12 @@ export type Passage = {
   heading: boolean;
   text: string;
 };
-export type Book = { title: string; passages: Passage[]; contents?: Chapter[] };
+export type Book = {
+  title: string;
+  passages: Passage[];
+  contents?: Chapter[];
+  printed?: Printed;
+};
 export function words(text: string) {
   return Array.from(
     new Intl.Segmenter("de", { granularity: "word" }).segment(text),
@@ -26,6 +34,14 @@ export function words(text: string) {
 function parse(xml: string) {
   const parser = epubXml();
   const anchors = new Map<string, Location>();
+  const marks = new Set<number>();
+  const ends = new Set<number>();
+  let depth = 0,
+    region = 0;
+  const guide: string[] = [];
+  const links: { block: number; start: number; end: number; href: string }[] =
+    [];
+  let href: string | undefined;
   let nav = "",
     ncx = "",
     toc = "";
@@ -41,6 +57,20 @@ function parse(xml: string) {
     buffer = "";
   function flush() {
     const text = buffer.replace(/\s+/gu, " ").trim();
+    // Offsets in the final text exclude leading and trailing whitespace.
+    if (href !== undefined || links.at(-1)?.block === blocks.length) {
+      const trim = buffer.length - buffer.trimStart().length;
+      for (
+        let i = links.length - 1;
+        i >= 0 && links[i].block === blocks.length;
+        i--
+      ) {
+        const l = links[i];
+        l.start = Math.max(0, l.start - trim);
+        l.end = Math.min(text.length, l.end - trim);
+        if (l.end <= l.start) links.splice(i, 1);
+      }
+    }
     if (text) blocks.push({ heading, text });
     buffer = "";
   }
@@ -74,6 +104,8 @@ function parse(xml: string) {
       skip++;
       return;
     }
+    depth++;
+    if (name === "reference" && a.type === "toc" && a.href) guide.push(a.href);
     if (name === "rootfile" && !path) path = a["full-path"];
     if (name === "item") {
       items.set(a.id, a.href);
@@ -89,13 +121,45 @@ function parse(xml: string) {
       flush();
       heading = name.startsWith("h");
     }
-    if (body) remember(a, name);
+    if (body) {
+      remember(a, name);
+      if (name === "a") href = a.href;
+      else if (
+        !buffer.trim() &&
+        (isContents(attributes) ||
+          /^(?:toc|table[-_]?of[-_]?contents|inhaltsverzeichnis)$/i.test(
+            a.id ?? "",
+          ))
+      ) {
+        marks.add(blocks.length);
+        if (!region && /^(nav|section|article|body)$/.test(name))
+          region = depth;
+      }
+    }
   });
   function append(value: string) {
     if (!skip) {
       if (body) {
         const chunk = value.replace(/\s+/gu, " ");
+        const start = buffer.length;
         buffer += buffer.endsWith(" ") ? chunk.trimStart() : chunk;
+        if (href !== undefined && buffer.length > start) {
+          const prev = links.at(-1);
+          if (
+            prev &&
+            prev.block === blocks.length &&
+            prev.end === start &&
+            prev.href === href
+          )
+            prev.end = buffer.length;
+          else
+            links.push({
+              block: blocks.length,
+              start,
+              end: buffer.length,
+              href,
+            });
+        }
       }
       if (inTitle) title += value;
     }
@@ -107,11 +171,17 @@ function parse(xml: string) {
       skip--;
       return;
     }
+    if (name === "a") href = undefined;
     if (name === "title" && uri === dc) inTitle = false;
     if (body && (boundary.test(name) || name === "body")) {
       flush();
       heading = false;
     }
+    if (region === depth) {
+      ends.add(blocks.length);
+      region = 0;
+    }
+    depth--;
     if (name === "body") body = false;
   });
   parser.write(xml).close();
@@ -122,6 +192,10 @@ function parse(xml: string) {
     order,
     blocks,
     anchors,
+    links,
+    marks,
+    ends,
+    guide,
     nav,
     ncx: items.get(toc) ?? ncx,
   };
@@ -159,9 +233,17 @@ export async function openBook(file: Blob): Promise<Book> {
     }
     if ((await read("mimetype")) !== "application/epub+zip") throw Error();
     const { path } = parse(await read("META-INF/container.xml"));
-    const { title, items, order, nav, ncx } = parse(await read(path));
+    const { title, items, order, nav, ncx, guide } = parse(await read(path));
     const passages: Passage[] = [];
     const targets: Targets = new Map();
+    const marked = new Set<number>();
+    const ends = new Set<number>();
+    const sources = new Map<number, SourceLink[]>();
+    const pending: {
+      base: string;
+      start: number;
+      links: ReturnType<typeof parse>["links"];
+    }[] = [];
     let length = 0;
     for (const [spine, id] of order.entries()) {
       const href = items.get(id);
@@ -175,6 +257,15 @@ export async function openBook(file: Blob): Promise<Book> {
         throw error;
       }
       const { blocks, anchors } = chapter;
+      for (const block of chapter.marks)
+        if (block < blocks.length) marked.add(passages.length + block);
+      for (const block of chapter.ends) ends.add(passages.length + block);
+      if (chapter.links.length)
+        pending.push({
+          base: filePath,
+          start: passages.length,
+          links: chapter.links,
+        });
       if (blocks.length && !targets.has(filePath)) {
         const start = passages.length;
         const points = new Map<string, Location>([
@@ -203,18 +294,43 @@ export async function openBook(file: Blob): Promise<Book> {
       }
     }
     if (!passages.length) throw Error();
+    for (const { base, start, links } of pending)
+      for (const link of links) {
+        const block = start + link.block;
+        const row = sources.get(block) ?? [];
+        row.push({
+          start: link.start,
+          end: link.end,
+          target: resolveTarget(base, link.href, targets),
+        });
+        sources.set(block, row);
+      }
+    function mark(base: string, href: string) {
+      const point = resolveTarget(base, href, targets);
+      if (point && point.offset === 0) marked.add(point.block);
+    }
+    for (const href of guide) mark(path, href);
     let contents: Chapter[] = [];
     for (const href of new Set([nav, ncx])) {
       if (!href) continue;
       try {
         const file = localLink(path, href).path;
-        const rows = declared(await read(file), href !== nav, file, targets);
+        const landmarks: string[] = [];
+        const rows = declared(
+          await read(file),
+          href !== nav,
+          file,
+          targets,
+          landmarks,
+        );
+        for (const landmark of landmarks) mark(file, landmark);
         contents = combine(contents, rows);
       } catch {
         /* Optional navigation can be missing or malformed. */
       }
     }
-    return { title: title.trim() || "Untitled", passages, contents };
+    const book = { title: title.trim() || "Untitled", passages, contents };
+    return { ...book, printed: printedContents(book, marked, sources, ends) };
   } finally {
     await zip.close();
   }
