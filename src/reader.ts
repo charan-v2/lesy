@@ -4,7 +4,6 @@ import {
   type NavigationEntry,
   type PrintedEntry,
 } from "./openings";
-import { presentation, pictures, type Layout } from "./folioLayout";
 import { splitRepair } from "./split";
 import {
   declared,
@@ -32,7 +31,6 @@ export type Book = {
   passages: Passage[];
   contents?: Chapter[];
   printed?: Printed;
-  layout?: Layout;
 };
 export function words(text: string) {
   return Array.from(
@@ -41,13 +39,14 @@ export function words(text: string) {
 }
 
 // Parse as data only. No book nodes, URLs or styles enter the browser DOM.
-function parse(xml: string, rich = false) {
-  const style = rich ? presentation() : undefined;
+function parse(xml: string) {
   const parser = epubXml();
   const anchors = new Map<string, Location>();
   const marks = new Set<number>();
   const ends = new Set<number>();
   const breaks = new Set<number>();
+  const divisions = new Set<number>();
+  const section = /^(?:section|article|nav|aside|hr)$/;
   let depth = 0,
     region = 0;
   const guide: string[] = [];
@@ -145,7 +144,14 @@ function parse(xml: string, rich = false) {
     }
     if (body) {
       remember(a, name);
-      style?.open(blocks.length, name, a);
+      // Preserve barriers for list detection even when flattening the
+      // markup leaves no visible heading or link text.
+      if (
+        section.test(name) ||
+        a.role === "heading" ||
+        (name === "a" && (a.name || a.id || a["xml:id"]))
+      )
+        divisions.add(blocks.length);
       if (name === "a") href = a.href;
       else if (
         !buffer.trim() &&
@@ -166,7 +172,6 @@ function parse(xml: string, rich = false) {
         const chunk = value.replace(/\s+/gu, " ");
         const start = buffer.length;
         buffer += buffer.endsWith(" ") ? chunk.trimStart() : chunk;
-        style?.append(blocks.length, buffer, buffer.length - start);
         if (href !== undefined && buffer.length > start) {
           const prev = links.at(-1);
           if (
@@ -196,13 +201,13 @@ function parse(xml: string, rich = false) {
       skip--;
       return;
     }
-    if (body) style?.close(name);
     if (name === "a") href = undefined;
     if (name === "title" && uri === dc) inTitle = false;
     if (body && (boundary.test(name) || name === "body")) {
       flush();
       heading = false;
     }
+    if (body && section.test(name)) divisions.add(blocks.length);
     if (region === depth) {
       ends.add(blocks.length);
       region = 0;
@@ -219,8 +224,8 @@ function parse(xml: string, rich = false) {
     blocks,
     anchors,
     links,
-    style,
     breaks,
+    divisions,
     marks,
     ends,
     guide,
@@ -231,7 +236,7 @@ function parse(xml: string, rich = false) {
 
 export class BookError extends Error {}
 const limit = 20 * 1024 * 1024;
-export async function openBook(file: Blob, rich = false): Promise<Book> {
+export async function openBook(file: Blob): Promise<Book> {
   if (file.size > limit)
     throw new BookError("Choose an EPUB file up to 20 MiB.");
   const zip = new ZipReader(
@@ -265,6 +270,7 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
     const passages: Passage[] = [];
     const targets: Targets = new Map();
     const marked = new Set<number>();
+    const divisions = new Set<number>();
     const ends = new Set<number>();
     const sources = new Map<number, SourceLink[]>();
     const pending: {
@@ -272,11 +278,6 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
       start: number;
       links: ReturnType<typeof parse>["links"];
     }[] = [];
-    const layout: Layout = {};
-    const images = new Map<
-      number,
-      { base: string; src: string; alt: string }
-    >();
     let length = 0;
     for (const [spine, id] of order.entries()) {
       const href = items.get(id);
@@ -284,12 +285,14 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
       const filePath = localLink(path, href).path;
       let chapter;
       try {
-        chapter = parse(await read(filePath), rich);
+        chapter = parse(await read(filePath));
       } catch (error) {
         if (href === nav) continue;
         throw error;
       }
       const { blocks, anchors } = chapter;
+      for (const block of chapter.divisions)
+        divisions.add(passages.length + block);
       for (const block of chapter.marks)
         if (block < blocks.length) marked.add(passages.length + block);
       for (const block of chapter.ends) ends.add(passages.length + block);
@@ -316,10 +319,6 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
         targets.set(filePath, points);
       }
       for (const [paragraph, block] of blocks.entries()) {
-        const format = chapter.style?.layout[paragraph];
-        if (format) layout[passages.length] = format;
-        const image = chapter.style?.images.get(paragraph);
-        if (image) images.set(passages.length, { base: filePath, ...image });
         length += block.text.length;
         if (length > 500000)
           throw new BookError(
@@ -404,7 +403,13 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
             if (!point) repair?.propose(base, href, label);
           },
         );
-        const run = printedRun(passages, targets, entries, printedLinks);
+        const run = printedRun(
+          passages,
+          targets,
+          entries,
+          printedLinks,
+          divisions,
+        );
         if (run && !printedRows.has(run.first)) {
           const previous = passages[run.first - 1];
           // A dedicated list file can begin with a short, unmarked title.
@@ -438,15 +443,6 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
       passages,
       contents,
     };
-    if (rich && passages.some((p) => /\p{L}/u.test(p.text))) {
-      await pictures(
-        layout,
-        images,
-        entries.filter((e) => !e.directory),
-        remaining,
-      );
-      book.layout = layout;
-    }
     return { ...book, printed: printedContents(book, marked, sources, ends) };
   } finally {
     await zip.close();

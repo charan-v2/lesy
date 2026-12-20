@@ -55,3 +55,55 @@ test("an incidental Contents heading and a lone footer link do not start new pag
   expect(printed.starts).toEqual([]);
   expect(printed.links).toEqual({});
 });
+
+for (const style of [
+  "numbered",
+  "prefix",
+  "gaps",
+  "skipped",
+  "missing",
+  "repeated",
+  "decimal",
+  "competing",
+  "prose",
+  "long",
+  "third",
+  "heading",
+  "section",
+  "link",
+  "anchor",
+  "page",
+  "spine",
+] as const) {
+  test("numbered list continuation / " + style, async () => {
+    const bytes = await convertedFixture("normal", style);
+    const book = await openBook(new Blob([new Uint8Array(bytes)]));
+    const expected = ["numbered", "prefix", "gaps"].includes(style) ? 14 : 2;
+    expect(book.contents).toHaveLength(expected);
+    const linked = Object.entries(book.printed!.links);
+    if (expected === 14) {
+      expect(linked).toHaveLength(14);
+      for (const [i, [key, links]] of linked.entries()) {
+        const row = book.contents![i];
+        const p = book.passages[Number(key)];
+        expect(links).toHaveLength(1);
+        const link = links[0];
+        expect(p.text.slice(link.start, link.end)).toBe(row.label);
+        expect(link.target).toEqual({ block: row.block, offset: 0 });
+        expect(book.passages[row.block].spine).toBe(i + 4);
+      }
+      if (style === "numbered")
+        expect(
+          linked.map(([key]) => book.passages[Number(key)].paragraph),
+        ).toEqual([1, 4, 7, 9, 11, 13, 16, 18, 20, 22, 24, 26, 28, 31]);
+    } else {
+      expect(
+        book.contents!.map((row) => book.passages[row.block].spine),
+      ).toEqual([16, 17]);
+      for (const link of linked.flatMap(([, links]) => links))
+        expect(book.passages[link.target.block].spine).toBeGreaterThanOrEqual(
+          16,
+        );
+    }
+  });
+}

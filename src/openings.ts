@@ -99,44 +99,70 @@ export function printedRun(
   targets: Targets,
   entries: NavigationEntry[],
   printed: PrintedEntry[],
+  divisions: ReadonlySet<number>,
 ) {
   if (entries.length < 3 || printed.length < entries.length) return;
-  const byAddress = new Map<string, PrintedEntry | null>();
+  const byAddress = new Map<
+    string,
+    (PrintedEntry & { ordinal?: number }) | null
+  >();
+  const linkCount = new Map<number, number>();
   for (const link of printed) {
+    linkCount.set(link.block, (linkCount.get(link.block) ?? 0) + 1);
     const ref = address(link);
     if (!ref) continue;
     const text = passages[link.block].text;
-    // A cross-reference in prose is not a printed chapter row. Permit
-    // a number outside the nested anchor, as in older conversions.
-    if (
-      !/^(?:(?:kapitel|chapter)?\d+)?$/u.test(
-        fold(text.slice(0, link.start)),
-      ) ||
-      fold(text.slice(link.end))
-    )
-      continue;
-    byAddress.set(ref.key, byAddress.has(ref.key) ? null : link);
+    // The number and chapter word can sit outside a nested link, in
+    // either order. A prose prefix or suffix is never part of a list row.
+    const prefix = tokens(text.slice(0, link.start)).join(" ");
+    const number =
+      /^(?:(?:(?:kapitel|chapter) ?)?(\d+)|(\d+) ?(?:kapitel|chapter))$/u.exec(
+        prefix,
+      );
+    if ((prefix && !number) || fold(text.slice(link.end))) continue;
+    const ordinal = number ? Number(number[1] ?? number[2]) : undefined;
+    byAddress.set(
+      ref.key,
+      byAddress.has(ref.key) ? null : { ...link, ordinal },
+    );
   }
   const rows: Row[] = [];
   const seen = new Set<string>();
+  let numbered = true,
+    spaced = false;
   for (const entry of entries) {
     const ref = address(entry);
     if (!ref || !targets.has(ref.path)) return;
     const link = byAddress.get(ref.key);
-    if (!link) return;
+    if (!link || linkCount.get(link.block) !== 1) return;
     const p = passages[link.block];
     const previous = rows.at(-1);
-    if (
-      previous &&
-      (previous.link.block + 1 !== link.block || previous.spine !== p.spine)
-    )
-      return;
+    if (link.ordinal === undefined) numbered = false;
+    else if (link.ordinal !== rows.length + 1) return;
+    if (previous) {
+      const step = link.block - previous.link.block;
+      if (previous.spine !== p.spine || step < 1 || step > 3) return;
+      // Permit at most two short subtitle rows, never another section,
+      // page break or anchor (including an unresolved address).
+      if (step > 1) spaced = true;
+      for (let i = previous.link.block + 1; i <= link.block; i++) {
+        const row = passages[i];
+        if (divisions.has(i) || row.pageBefore) return;
+        if (
+          i !== link.block &&
+          (row.heading || row.text.length > 80 || linkCount.has(i))
+        )
+          return;
+      }
+    }
     const title = fold(entry.label);
     if (!title || seen.has(title)) return;
     seen.add(title);
     if (title !== fold(p.text.slice(link.start, link.end))) return;
     rows.push({ entry, ref, link, spine: p.spine, title });
   }
+  // Unnumbered lists must still be contiguous.
+  if (spaced && !numbered) return;
   const first = rows[0].link.block;
   const last = rows.at(-1)!.link.block;
   return { first, last, rows };

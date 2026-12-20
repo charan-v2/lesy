@@ -20,6 +20,24 @@ export async function convertedFixture(
     | "extra-change"
     | "stale"
     | "first-swap" = "normal",
+  continuation?:
+    | "numbered"
+    | "prefix"
+    | "gaps"
+    | "skipped"
+    | "missing"
+    | "repeated"
+    | "decimal"
+    | "competing"
+    | "prose"
+    | "long"
+    | "third"
+    | "heading"
+    | "section"
+    | "link"
+    | "anchor"
+    | "page"
+    | "spine",
 ) {
   const nums = Array.from({ length: 14 }, (_, i) => i + 1);
   const bodies = nums.map((n) => "bay" + n);
@@ -43,10 +61,10 @@ export async function convertedFixture(
     );
   const label = (n: number) =>
     "Bei der Brücke aus " + names[n - 1] + " leuchten helle Laternen";
-  const entry = (n: number) =>
+  const entry = (n: number, prefix = n + ". ") =>
     "<p><span>" +
-    n +
-    '. </span><span><a href="' +
+    prefix +
+    '</span><span><a href="' +
     (kind === "stale" && n < 13 ? "lead.htm#old" + n : dest(n)) +
     '"><span>Bei der </span>Brücke aus ' +
     (kind === "mismatch" && n === 4 ? "Eis" : names[n - 1]) +
@@ -63,6 +81,40 @@ export async function convertedFixture(
         '"/></navPoint>',
     )
     .join("");
+  function numberedEntry(n: number) {
+    if (!continuation) return entry(n);
+    let ordinal = n;
+    if (n === 7 && continuation === "skipped") ordinal++;
+    if (n === 7 && continuation === "repeated") ordinal--;
+    let prefix =
+      continuation === "missing" && n === 14
+        ? ""
+        : continuation === "gaps"
+          ? "Kapitel " + ordinal + " • "
+          : ordinal + ". Kapitel • ";
+    if (n === 12 && continuation === "decimal") prefix = "1.2 Kapitel • ";
+    if (n === 7 && continuation === "competing")
+      prefix = '<a href="notes.htm">7</a>. Kapitel • ';
+    if (n === 7 && continuation === "prose") prefix = "Hier lesen wir ";
+    const linked = entry(n, prefix);
+    if (n === 14 || continuation === "prefix") return linked;
+    const line = "<p><span>Zwischen den Wellen</span></p>";
+    if (n === 6) {
+      if (continuation === "long")
+        return linked + "<p>" + "Weiter am Wasser. ".repeat(10) + "</p>";
+      if (continuation === "third") return linked + line.repeat(3);
+      if (continuation === "heading") return linked + "<h2>Teil zwei</h2>";
+      if (continuation === "section")
+        return linked + "<section><p>Zwischen den Wellen</p></section>";
+      if (continuation === "anchor")
+        return linked + '<p><a name="other"></a>Teil zwei</p>';
+      if (continuation === "link")
+        return linked + '<p><a href="notes.htm">Anmerkung</a></p>';
+      if (continuation === "page")
+        return linked + '<p style="break-before:page">Teil zwei</p>';
+    }
+    return linked + line.repeat([1, 2, 6, 13].includes(n) ? 2 : 1);
+  }
   const start = (n: number) => {
     const anchor =
       (n > 12 || kind === "intact") && !(kind === "one-anchor" && n === 13)
@@ -110,7 +162,13 @@ export async function convertedFixture(
     let html = "<p>Am Wasser.</p>";
     if (id === "list")
       html =
-        (kind === "untitled" ? "" : "<p>Inhalt</p>") + nums.map(entry).join("");
+        (kind === "untitled" ? "" : "<p>Inhalt</p>") +
+        nums
+          .slice(0, continuation === "spine" ? 7 : 14)
+          .map(numberedEntry)
+          .join("");
+    if (id === "notes" && continuation === "spine")
+      html = nums.slice(7).map(numberedEntry).join("");
     if (id.startsWith("bay"))
       html =
         start(n) +
@@ -125,7 +183,7 @@ export async function convertedFixture(
       const list =
         (kind === "shared" ? '<p style="page-break-before: always">' : "<p>") +
         "Wegweiser</p>" +
-        nums.map(entry).join("");
+        nums.map((n) => entry(n)).join("");
       if (id === "bay14")
         html =
           start(14) +

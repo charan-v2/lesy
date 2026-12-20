@@ -15,7 +15,7 @@ npm run dev
 
 Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
 
-**Experimental Foliate reader** — In Library, check **Try Foliate for this import** below the books, then choose **Import EPUB**. Lesy remembers the renderer for that book. To switch back, tap the book title and choose **Use text reader**. Existing imports and the sample keep the text reader. Picking the original file again with Foliate checked enables the experiment for a matching saved book and preserves its word position. No deletion is needed.
+Lesy uses one built-in text reader. Books previously imported with the Foliate experiment open at the same saved word on this site without reimport. Publisher emphasis, centering and illustrations from that experiment no longer appear. Page numbers can change with reflow.
 
 Tap the list icon at top right for the full-page **Table of contents**. Close with × or Escape to keep your place. Declared top-level chapters at block boundaries start a new page, including in saved books with that navigation data. Nested sections, inline targets and inferred headings flow with the text. The checkmark identifies the section containing your saved word. The count includes rows above and below the visible list. **From EPUB** indicates publisher links and **Auto-generated** indicates the fallback list. Choose a chapter or subsection to jump to its page. Lesy checks both EPUB 3 navigation and EPUB 2 NCX. It keeps EPUB 3 labels at shared locations and adds missing NCX destinations in reading order. When neither provides usable links, it falls back to headings and spine chapters.
 
@@ -23,7 +23,7 @@ Tap the list icon at top right for the full-page **Table of contents**. Close wi
 
 **Contents inside the book** — Recognized Contents sections start on a fresh page. Tap an underlined entry to jump to its local destination. Older imports can recover complete labels with a unique match in the saved index. If links are still missing, pick the same file again as described below. There is no need to remove the book. Unresolved and external links stay plain on import.
 
-**Broken chapter links** — For a group of missing NCX fragments in one local document, Lesy cross-checks printed links and chapter headings. It can also match titles split across opening paragraphs when the complete printed list, chapter order and surviving anchors agree. Conflicting or ambiguous entries stay unresolved. Both readers use this repair on import.
+**Broken chapter links** — For a group of missing NCX fragments in one local document, Lesy cross-checks printed links and chapter headings. It can also match titles split across opening paragraphs when the complete printed list, chapter order and surviving anchors agree. Conflicting or ambiguous entries stay unresolved. Lesy runs this check on import.
 
 **Refreshing an incomplete index** — On the same site and in the same browser, tap **Lesy → Import EPUB** and pick the original file once. Reopening a book alone cannot rebuild the index because earlier imports stored extracted prose and resolved links only. Lesy updates the most recently opened match in place when title, passage text and reading order match exactly. It preserves the saved word and avoids replacing a longer saved index with a shorter one. If the parsed text differs, the old entry and position remain intact and the new import opens separately. Library storage is specific to the browser and origin, so a different preview hostname has a separate shelf.
 
@@ -33,7 +33,7 @@ Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Tap the book
 
 The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 
-The adapter extracts prose from UTF-8 XHTML in spine order. The text reader drops publisher styles and images. Foliate also supports emphasis, centered text, explicit inline page breaks and small local PNG illustrations. Neither reader runs EPUB scripts or fetches external book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
+The adapter extracts prose from UTF-8 XHTML in spine order. Lesy honors explicit inline page breaks before blocks and omits publisher styling and images. It never runs EPUB scripts or fetches external book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
 
 See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local renderer results and migration constraints. XHTML 1.x support includes Latin-1 and common typographic character names with a standard public doctype. Lesy does not load external DTDs.
 
