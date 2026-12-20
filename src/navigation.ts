@@ -112,7 +112,7 @@ export function declared(
   base: string,
   targets: Targets,
   landmarks: string[] = [],
-  missing?: (base: string, href: string, label: string) => void,
+  visit?: (base: string, href: string, label: string, point?: Location) => void,
 ) {
   const result: Chapter[] = [];
   for (const link of links(xml, ncx, landmarks)) {
@@ -123,7 +123,7 @@ export function declared(
     if (!label) continue;
     const point = resolveTarget(base, link.href, targets);
     if (point) result.push({ ...point, label, depth: Math.min(3, link.depth) });
-    else missing?.(base, link.href, label);
+    visit?.(base, link.href, label, point);
   }
   return result;
 }
@@ -169,6 +169,9 @@ export const preliminary =
 // Common preliminary pages are often listed at the same depth as chapters.
 export function chapterStarts(book: Book) {
   const starts = new Set<number>();
+  book.passages.forEach((p, i) => {
+    if (i > 0 && p.pageBefore) starts.add(i);
+  });
 
   for (const { block, offset, depth, label } of book.contents ?? []) {
     if (

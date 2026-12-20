@@ -41,7 +41,7 @@ export function printedContents(
   const { passages } = book;
   // A legacy list may begin with an unindexed credit or title page.
   // Look only through short rows, stopping at the next section.
-  function nearbyEntry(i: number) {
+  function nearbyEntry(i: number, needed = 1) {
     for (let j = i + 1; j < Math.min(i + 7, passages.length); j++) {
       const row = passages[j];
       if (row.spine !== passages[i].spine || destinations.has(j) || ends.has(j))
@@ -50,8 +50,10 @@ export function printedContents(
         anchors.has(j) ||
         labels.has(key(row.text)) ||
         preliminary.test(row.text)
-      )
-        return true;
+      ) {
+        if (--needed === 0) return true;
+        continue;
+      }
       if (row.heading || row.text.length > 80) break;
     }
     return false;
@@ -65,7 +67,8 @@ export function printedContents(
     const previous = passages[i - 1];
     if (previous?.spine !== p.spine || destinations.has(i) || ends.has(i))
       inside = false;
-    const begins = named && (p.heading || marked.has(i) || nearbyEntry(i));
+    // A heading alone or a footer link named Contents is not a list.
+    const begins = named && (marked.has(i) || (!source && nearbyEntry(i, 2)));
     if (begins || marked.has(i)) {
       // A heading may precede a marked list instead of being inside it.
       if (!(

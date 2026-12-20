@@ -1,3 +1,9 @@
+import {
+  printedRun,
+  recoverOpenings,
+  type NavigationEntry,
+  type PrintedEntry,
+} from "./openings";
 import { presentation, pictures, type Layout } from "./folioLayout";
 import { splitRepair } from "./split";
 import {
@@ -18,6 +24,7 @@ export type Passage = {
   spine: number;
   paragraph: number;
   heading: boolean;
+  pageBefore?: boolean;
   text: string;
 };
 export type Book = {
@@ -40,6 +47,7 @@ function parse(xml: string, rich = false) {
   const anchors = new Map<string, Location>();
   const marks = new Set<number>();
   const ends = new Set<number>();
+  const breaks = new Set<number>();
   let depth = 0,
     region = 0;
   const guide: string[] = [];
@@ -124,6 +132,16 @@ function parse(xml: string, rich = false) {
     if (body && boundary.test(name)) {
       flush();
       heading = name.startsWith("h");
+      if (
+        a.style
+          ?.split(";")
+          .some((rule) =>
+            /^\s*(?:page-)?break-before\s*:\s*(?:always|page)\s*(?:!important)?\s*$/i.test(
+              rule,
+            ),
+          )
+      )
+        breaks.add(blocks.length);
     }
     if (body) {
       remember(a, name);
@@ -154,7 +172,8 @@ function parse(xml: string, rich = false) {
           if (
             prev &&
             prev.block === blocks.length &&
-            prev.end === start &&
+            (prev.end === start ||
+              (prev.end === start - 1 && buffer[prev.end] === " ")) &&
             prev.href === href
           )
             prev.end = buffer.length;
@@ -201,6 +220,7 @@ function parse(xml: string, rich = false) {
     anchors,
     links,
     style,
+    breaks,
     marks,
     ends,
     guide,
@@ -279,7 +299,9 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
           start: passages.length,
           links: chapter.links,
         });
-      if (blocks.length && !targets.has(filePath)) {
+      if (!blocks.length && !targets.has(filePath))
+        targets.set(filePath, new Map());
+      if (blocks.length && !targets.get(filePath)?.size) {
         const start = passages.length;
         const points = new Map<string, Location>([
           ["", { block: start, offset: 0 }],
@@ -307,23 +329,28 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
           throw new BookError(
             "This book exceeds the preview limit of 10,000 paragraphs and headings. Choose a shorter EPUB.",
           );
-        passages.push({ ...block, spine, paragraph });
+        const passage: Passage = { ...block, spine, paragraph };
+        if (chapter.breaks.has(paragraph)) passage.pageBefore = true;
+        passages.push(passage);
       }
     }
     if (!passages.length) throw Error();
+    const printedLinks: (PrintedEntry & { source: SourceLink })[] = [];
     const addresses = new Map<number, string>();
     for (const { base, start, links } of pending)
       for (const link of links) {
         const block = start + link.block;
         const row = sources.get(block) ?? [];
-        row.push({
+        const source = {
           start: link.start,
           end: link.end,
           target: resolveTarget(base, link.href, targets),
-        });
+        };
+        row.push(source);
+        printedLinks.push({ ...link, block, base, source });
         sources.set(block, row);
         if (
-          !row.at(-1)?.target &&
+          !source.target &&
           link.start === 0 &&
           link.end === passages[block].text.length
         ) {
@@ -348,8 +375,8 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
         const landmarks: string[] = [];
         const xml = await read(file);
         const ncxFile = href !== nav;
-        if (ncxFile && addresses.size) {
-          const printedRows = new Set<number>();
+        const printedRows = new Set<number>();
+        if (printedLinks.length) {
           printedContents(
             { title, passages, contents },
             new Set(marked),
@@ -357,33 +384,48 @@ export async function openBook(file: Blob, rich = false): Promise<Book> {
             ends,
             printedRows,
           );
-          for (const block of addresses.keys())
-            if (!printedRows.has(block)) addresses.delete(block);
+          if (ncxFile)
+            for (const block of addresses.keys())
+              if (!printedRows.has(block)) addresses.delete(block);
         }
         const repair =
           ncxFile && addresses.size
             ? splitRepair(passages, targets, addresses)
             : undefined;
+        const entries: NavigationEntry[] = [];
         let rows = declared(
           xml,
           ncxFile,
           file,
           targets,
           landmarks,
-          repair?.propose,
+          (base, href, label, point) => {
+            entries.push({ base, href, label, point });
+            if (!point) repair?.propose(base, href, label);
+          },
         );
-        if (repair?.commit()) {
+        const run = printedRun(passages, targets, entries, printedLinks);
+        if (run && !printedRows.has(run.first)) {
+          const previous = passages[run.first - 1];
+          // A dedicated list file can begin with a short, unmarked title.
+          // In shared XHTML, respect an explicit boundary before that title.
+          const includeTitle =
+            previous?.spine === passages[run.first].spine &&
+            (previous.paragraph === 0 ||
+              previous.pageBefore ||
+              previous.heading) &&
+            previous.text.length <= 80 &&
+            !sources.has(run.first - 1);
+          marked.add(includeTitle ? run.first - 1 : run.first);
+          ends.add(run.last + 1);
+        }
+        if (
+          (ncxFile && run && recoverOpenings(passages, targets, run)) ||
+          repair?.commit()
+        ) {
           rows = declared(xml, true, file, targets);
-          for (const { base, start, links } of pending)
-            for (const link of links) {
-              const block = start + link.block;
-              if (addresses.has(block))
-                sources.get(block)![0].target = resolveTarget(
-                  base,
-                  link.href,
-                  targets,
-                );
-            }
+          for (const { base, href, source } of printedLinks)
+            source.target = resolveTarget(base, href, targets);
         }
         for (const landmark of landmarks) mark(file, landmark);
         contents = combine(contents, rows);

@@ -29,8 +29,6 @@ export function presentation() {
       for (const rule of a.style.split(";")) {
         if (/^\s*text-align\s*:\s*center\s*$/i.test(rule))
           format(block).center = true;
-        if (/^\s*(?:page-)?break-before\s*:\s*(?:always|page)\s*$/i.test(rule))
-          format(block).before = true;
       }
     },
     close(name: string) {
