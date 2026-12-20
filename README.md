@@ -38,7 +38,7 @@ Double-tap a word for a German note where available. Tap **English** for the glo
 
 Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Tap the book title to open **Reading controls** and choose **Paragraph help** for the first visible block. For a specific occurrence, select a numbered word on the current page and confirm with **Word help**. Turn pages with the arrows beside the page count, a horizontal swipe anywhere on the reading surface or the left and right arrow keys. The three tabs stay available even when a passage has no prepared notes or live provider. The header shows the chapter at the saved word when known. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
 
-The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
+The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. While a position write is pending, tab storage keeps the word index and timestamp so an immediate reload can recover them. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 
 The adapter extracts prose from UTF-8 XHTML in spine order. Lesy honors explicit inline page breaks before blocks and omits publisher styling and images. It never runs EPUB scripts or fetches external book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
 
@@ -72,7 +72,7 @@ LESY_TEST_PRODUCTION=1 npm run e2e
 
 Stop the dev server before Playwright starts its own. With an installed Chromium, skip the browser download and use `CHROMIUM_PATH=/usr/bin/chromium npm run e2e`.
 
-Playwright builds the app and simulates mobile Chromium. The preview suite runs the same Vercel handler locally with simulated branch variables. It does not verify deployed routing or authentication. The production simulation checks that the practice shortcut stays hidden. The separate [OpenRouter pilot contract](docs/ARCHITECTURE.md#live-prerequisites) uses mocked HTTP and temporary local PostgreSQL tests. No paid provider is connected. Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
+Playwright builds the app and simulates mobile Chromium. The preview suite runs the same Vercel handler locally with simulated branch variables. It does not verify deployed routing or authentication. The production simulation checks that the practice shortcut stays hidden. The separate [OpenRouter pilot contract](docs/ARCHITECTURE.md#live-prerequisites) uses mocked HTTP and temporary local PostgreSQL tests. The optional paid route stays closed by default. A staging key alone cannot enable it. See the [controlled staging check](docs/ARCHITECTURE.md#controlled-staging-check). Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
 
 ## Project notes
 

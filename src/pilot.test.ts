@@ -1,3 +1,5 @@
+import hosted from "../api/pilot";
+import { practiceConfig } from "../server/mode";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,12 +17,15 @@ const env = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "staging",
   SUPABASE_URL: "https://fixture.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "test-public",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
+  VERCEL_BRANCH_URL: "test-staging.vercel.app",
+  LESY_PILOT_APPROVAL: "practice-only-v1",
+  LESY_PILOT_START: new Date(Date.now() - 10000).toISOString(),
   LESY_PILOT_USER_ID: account,
   OPENROUTER_API_KEY: "test-router",
 };
 const word = { paragraph: train, selection: { start: 3, end: 8 } };
-const origin = "https://preview.example";
+const origin = "https://test-staging.vercel.app";
 function post(body: unknown = word, headers: Record<string, string> = {}) {
   return new Request(origin + "/api/help", {
     method: "POST",
@@ -78,7 +83,7 @@ async function state() {
   ).rows[0];
 }
 
-it("PILOT-1 · no hosted route even with all environment values", async () => {
+it("PILOT-1 · demo rejects pilot mode even during a test window", async () => {
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   try {
     expect((await help.fetch(post())).status).toBe(403);
@@ -104,6 +109,8 @@ it("PILOT-1 · deployment, config, consent, exact selection and input checks fai
     post(word, { Authorization: "", "x-user-id": account }),
     post(word, { "Idempotency-Key": "" }),
     post({ ...word, book: "metadata" }),
+    post({ paragraph: "Dieser Satz ist privat.", selection: null }),
+    post({ paragraph: train, selection: { start: 16, end: 19 } }),
     post({ ...word, selection: { start: 3, end: 6 } }),
     post({ paragraph: "a".repeat(601), selection: null }),
     post({ paragraph: "Eins\nZwei", selection: null }),
@@ -191,7 +198,7 @@ it("PILOT-1 PILOT-2 PILOT-3 · verify session, commit first, then one bounded Op
       if (url === userURL) {
         expect(init?.body).toBeUndefined();
         expect(h.get("authorization")).toBe("Bearer test-session");
-        expect(h.get("apikey")).toBe("test-public");
+        expect(h.get("apikey")).toBe("sb_publishable_fixture");
         return Response.json({ id: account });
       }
       expect(await state()).toMatchObject({
@@ -267,3 +274,93 @@ it.each([
     expect(await state()).toMatchObject({ reserved_micros: 320000 });
   },
 );
+
+const fakePool = vi.hoisted(() => ({
+  connect: vi.fn(),
+  end: vi.fn(async () => {}),
+  query: vi.fn(),
+}));
+vi.mock("pg", () => ({
+  Client: class {
+    connect = fakePool.connect;
+    end = fakePool.end;
+    query = fakePool.query;
+    on() {}
+  },
+}));
+
+it("PILOT-5 · the deployed function denies all other branches, invalid windows, DB settings and key alone", async () => {
+  const transport = vi.fn(async () => Response.error());
+  vi.stubGlobal("fetch", transport);
+  const hostedEnv = {
+    ...env,
+    LESY_PILOT_DATABASE_URL:
+      "postgresql://lesy_pilot.fixture:fixture@mock.pooler.supabase.com:6543/postgres",
+  };
+  try {
+    for (const overrides of [
+      { VERCEL_ENV: "production" },
+      { VERCEL_GIT_COMMIT_REF: "main" },
+      { VERCEL_GIT_COMMIT_REF: "other" },
+      { VERCEL_BRANCH_URL: "other.vercel.app" },
+      { LESY_PILOT_START: new Date(Date.now() - 1801000).toISOString() },
+      { LESY_PILOT_START: new Date(Date.now() + 60000).toISOString() },
+      { LESY_PILOT_APPROVAL: "" },
+      { SUPABASE_PUBLISHABLE_KEY: "private" },
+      { LESY_PILOT_DATABASE_URL: "" },
+      {
+        LESY_PILOT_DATABASE_URL:
+          hostedEnv.LESY_PILOT_DATABASE_URL + "?sslmode=disable",
+      },
+    ]) {
+      for (const [key, value] of Object.entries({ ...hostedEnv, ...overrides }))
+        vi.stubEnv(key, value);
+      expect((await hosted.fetch(post())).ok).toBe(false);
+    }
+    expect(
+      practiceConfig({ ...hostedEnv, VERCEL_ENV: "production" }),
+    ).toBeNull();
+    expect(
+      practiceConfig({ ...hostedEnv, VERCEL_GIT_COMMIT_REF: "other" }),
+    ).toBeNull();
+    expect(practiceConfig({ OPENROUTER_API_KEY: "test-router" })).toBeNull();
+    expect(transport).not.toHaveBeenCalled();
+    expect(fakePool.connect).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+it("PILOT-5 · hosted request binds authentication and the SQL adapter before calling the injected provider", async () => {
+  const transport = vi.fn(async (url: Parameters<typeof fetch>[0]) =>
+    url === userURL
+      ? Response.json({ id: account })
+      : Response.json(reply(demo(word))),
+  );
+  vi.stubGlobal("fetch", transport);
+  fakePool.query.mockImplementation((sql, values) => db.query(sql, values));
+  try {
+    for (const [key, value] of Object.entries({
+      ...env,
+      LESY_PILOT_DATABASE_URL:
+        "postgresql://lesy_pilot.fixture:fixture@mock.pooler.supabase.com:6543/postgres",
+    }))
+      vi.stubEnv(key, value);
+    const id = crypto.randomUUID();
+    const first = await hosted.fetch(post(word, { "Idempotency-Key": id }));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual(demo(word));
+    expect(
+      (await hosted.fetch(post(word, { "Idempotency-Key": id }))).status,
+    ).toBe(429);
+    expect(transport.mock.calls.map(([url]) => url)).toEqual([
+      userURL,
+      routerURL,
+      userURL,
+    ]);
+    expect(fakePool.end).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});

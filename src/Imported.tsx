@@ -1,11 +1,15 @@
-import { supported } from "./practice";
+import { supported, train } from "./practice";
 import { useEffect, useState } from "react";
 import { limit, target, validate, type Answer, type Query } from "./help";
+import { PracticePilot } from "./PracticePilot";
+import type { practiceConfig } from "../server/mode";
 import type { Passage } from "./reader";
 import { Companion, ParagraphTabs } from "./Companion";
 
 type Mode = "demo" | "preview";
 const buildMode: Mode | "off" = import.meta.env.LESY_HELP;
+const pilotConfig: ReturnType<typeof practiceConfig> = import.meta.env
+  .LESY_PILOT;
 const unavailable = new Error("Unavailable");
 type Selection = {
   passage: Passage;
@@ -61,6 +65,7 @@ export function Imported({ selection }: { selection: Selection }) {
   const text = paragraph.slice(start, end);
   const query: Query = { paragraph, selection: whole ? null : { start, end } };
   const [tab, setTab] = useState("Vocabulary");
+  const [pilot, showPilot] = useState(false);
   const [answer, setAnswer] = useState<Answer>();
   const [state, setState] = useState<
     "checking" | "off" | "ready" | "loading" | "error" | "unavailable"
@@ -116,10 +121,31 @@ export function Imported({ selection }: { selection: Selection }) {
     )
       void display(ask(passage, query, buildMode));
   }
+  const practice =
+    preview &&
+    pilotConfig &&
+    location.origin === pilotConfig.origin &&
+    paragraph === train &&
+    (whole || (start === 3 && end === 8)) &&
+    Date.now() >= pilotConfig.start &&
+    Date.now() < pilotConfig.end;
+  if (pilot && practice && pilotConfig)
+    return (
+      <PracticePilot
+        config={pilotConfig}
+        q={query}
+        tab={tab}
+        back={() => showPilot(false)}
+      />
+    );
+  const access = practice ? (
+    <button onClick={() => showPilot(true)}>OpenRouter pilot</button>
+  ) : null;
   if (answer)
     return (
       <>
         <small className="source">{label} · Prepared example, no AI</small>
+        {access}
         <Companion
           initialTab={tab}
           index={-1}
@@ -163,6 +189,7 @@ export function Imported({ selection }: { selection: Selection }) {
             ? "Send example to Lesy"
             : "Show demo"}
       </button>
+      {access}
       {whole && (
         <details className="original">
           <summary>Selected paragraph</summary>

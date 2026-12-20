@@ -584,3 +584,14 @@ dialog.contents-page {
   background: #a13429;
   color: white;
 }
+.content form input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 12px;
+  padding: 8px;
+  font: 16px system-ui;
+  color: inherit;
+  border: 1px solid #bac4b9;
+  border-radius: 12px;
+}

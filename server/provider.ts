@@ -36,8 +36,7 @@ const envelope = z.object({
   ]),
 });
 
-// Reuse the Responses schemas. Only the injected test transport can reach
-// this adapter. No SDK retry, redirect, provider fallback or direct API key.
+// Reuse the Responses schemas. No SDK retry, redirect or fallback.
 export async function openRouter(
   q: Query,
   key: string,

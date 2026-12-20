@@ -1,6 +1,7 @@
 import { AuthClient } from "@supabase/auth-js";
 import { z } from "zod";
-import { isPreview } from "./mode.ts";
+import { train } from "../src/practice.ts";
+import { inWindow } from "./mode.ts";
 import { fail, headers, selection } from "./selection.ts";
 import { openRouter } from "./provider.ts";
 import { reservations, type Database } from "./reservations.ts";
@@ -12,19 +13,23 @@ const settings = z.object({
   OPENROUTER_API_KEY: z.string().trim().min(1),
 });
 
-// Unpublished contract. No route imports this module, no default database
-// or fetch implementation, and no flag that enables it in a deployment.
+// The practice pilot accepts one original sentence, even from a modified client.
 export async function pilot(
   req: Request,
   env: NodeJS.ProcessEnv,
   db: Database | undefined,
   transport: typeof fetch,
 ) {
-  if (!isPreview(env)) return fail(404);
+  if (!inWindow(env, req)) return fail(404);
   const config = settings.safeParse(env);
   if (!config.success || !db || !transport) return fail(503);
   const q = await selection(req, "openrouter");
   if (q instanceof Response) return q;
+  if (
+    q.paragraph !== train ||
+    (q.selection && (q.selection.start !== 3 || q.selection.end !== 8))
+  )
+    return fail(422);
   const id = z.uuid().safeParse(req.headers.get("idempotency-key"));
   if (
     !id.success ||
@@ -58,8 +63,13 @@ export async function pilot(
     )
       return fail(403);
     const account = data.user.id;
+    if (!inWindow(env, req)) return fail(404);
     const ledger = reservations(db);
     if (!(await ledger.reserve(account, id.data))) return fail(429);
+    if (!inWindow(env, req)) {
+      await ledger.finish(account, id.data);
+      return fail(404);
+    }
     // An ambiguous timeout or invalid response leaves the slot locked for
     // operator review. No automatic retry or timeout-based budget reset.
     const answer = await openRouter(

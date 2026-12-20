@@ -25,10 +25,40 @@ function connect() {
 let connection: ReturnType<typeof connect> | undefined;
 const database = () => (connection ??= connect());
 
+// A reload can interrupt the async existence check below. Keep only the
+// pending position in this tab, never prose, credentials or a library row.
+const pendingKey = (id: string) => "lesy.pending." + id;
+function resume(item: Item): Item {
+  try {
+    const raw = sessionStorage.getItem(pendingKey(item.id));
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (
+        Number.isSafeInteger(saved.opened) &&
+        saved.opened > item.opened &&
+        Number.isSafeInteger(saved.word) &&
+        saved.word >= 0
+      )
+        return { ...item, opened: saved.opened, word: saved.word };
+    }
+  } catch {
+    /* IndexedDB remains authoritative if session storage is unavailable. */
+  }
+  return item;
+}
+function clearPending(key: string, expected?: string) {
+  try {
+    if (!expected || sessionStorage.getItem(key) === expected)
+      sessionStorage.removeItem(key);
+  } catch {
+    /* optional tab storage */
+  }
+}
+
 export async function shelf() {
   const list = await (await database()).getAll("items");
   if (!list.some((item) => item.id === sample.id)) list.push(sample);
-  return list.sort((a, b) => b.opened - a.opened);
+  return list.map(resume).sort((a, b) => b.opened - a.opened);
 }
 
 // Legacy records kept the parsed prose, not the archive. Compare every
@@ -74,7 +104,7 @@ export async function add(file: File, signal: AbortSignal) {
       if ((stored.contents?.length ?? 0) > (book.contents?.length ?? 0))
         book.contents = stored.contents;
       await Promise.all([books.put(book, item.id), tx.done]);
-      return { book, item };
+      return { book, item: resume(item) };
     }
     const item: Item = {
       id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
@@ -112,15 +142,28 @@ export async function removeImport(id: string) {
     tx.objectStore("books").delete(id),
     tx.done,
   ]);
+  clearPending(pendingKey(id));
 }
 
 export async function mark(item: Item, word: number) {
-  // A reader still open in another tab must not recreate a removed item.
-  const tx = (await database()).transaction("items", "readwrite");
-  if (item.id === sample.id || (await tx.store.getKey(item.id)) !== undefined) {
-    await Promise.all([
-      tx.store.put({ ...item, word, opened: Date.now() }),
-      tx.done,
-    ]);
-  } else await tx.done;
+  const opened = Date.now();
+  const key = pendingKey(item.id);
+  const pending = JSON.stringify({ word, opened });
+  try {
+    sessionStorage.setItem(key, pending);
+  } catch {
+    /* optional tab storage */
+  }
+  try {
+    // A reader still open in another tab must not recreate a removed item.
+    const tx = (await database()).transaction("items", "readwrite");
+    if (
+      item.id === sample.id ||
+      (await tx.store.getKey(item.id)) !== undefined
+    ) {
+      await Promise.all([tx.store.put({ ...item, word, opened }), tx.done]);
+    } else await tx.done;
+  } finally {
+    clearPending(key, pending);
+  }
 }

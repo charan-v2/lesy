@@ -25,13 +25,48 @@ test("HELP-7 · open the practice import directly and resume it without duplicat
   await send.tap();
   await expect(page.getByRole("dialog").locator("h3")).toHaveText("einsteigen");
   await page.getByLabel("Close").tap();
+  // Model a navigation that unloads the document before IndexedDB can
+  // deliver the existence check and queue the new position write.
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.getKey;
+    IDBObjectStore.prototype.getKey = function (...params) {
+      const req = get.apply(this, params);
+      if (this.name === "items") {
+        IDBObjectStore.prototype.getKey = get;
+        req.addEventListener(
+          "success",
+          (event) => event.stopImmediatePropagation(),
+          { capture: true },
+        );
+      }
+      return req;
+    };
+  });
   await page.getByLabel("Next page").tap();
   const count = page.locator("footer small");
   await expect(count).toHaveText(/^2 \//);
   const saved = await count.textContent();
+  const words = page.locator("article [data-start]");
+  const first = await words.evaluateAll((nodes) =>
+    nodes.findIndex((n) => {
+      const r = n.getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.width > 0;
+    }),
+  );
+  expect(first).toBeGreaterThan(0);
   await page.reload();
   await practice.tap();
   await expect(count).toHaveText(saved!);
+  await expect(words.nth(first)).toBeInViewport({ ratio: 0.99 });
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage).filter((key) =>
+          key.startsWith("lesy.pending."),
+        ),
+      ),
+    )
+    .toEqual([]);
   await page.getByLabel("Lesy library").tap();
   await expect(page.getByText("Imported EPUB", { exact: true })).toHaveCount(1);
   await expect(page.getByText("German sample", { exact: true })).toBeVisible();
