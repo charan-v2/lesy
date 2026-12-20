@@ -8,3 +8,5 @@ Read README.md and the relevant docs before a change. Start with the first unfin
 - Keep provider calls server-side. The first milestone must run without a key or network service.
 - Preserve the single-tap rule and the reading position. Include regression tests for gestures and passage boundaries when changing the reader.
 - Record actual build, type-check and test commands in README.md when scaffolding. Report simulated browser and physical iPhone results separately.
+
+For every task, read the [post-build checklist](docs/AGENT-POST-BUILD.md) before making changes and complete the applicable checks before reporting back.
