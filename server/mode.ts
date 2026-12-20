@@ -3,7 +3,7 @@ export function isPreview(env: NodeJS.ProcessEnv) {
   return (
     env.VERCEL === "1" &&
     env.VERCEL_ENV === "preview" &&
-    env.VERCEL_GIT_COMMIT_REF === "feat/mobile-reader"
+    env.VERCEL_GIT_COMMIT_REF === "staging"
   );
 }
 export function mode(env: NodeJS.ProcessEnv) {

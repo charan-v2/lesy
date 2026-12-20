@@ -3,7 +3,7 @@ import { BookError, type Book } from "./reader";
 import { add, read, removeImport, sample, shelf, type Item } from "./library";
 
 type Attempt = {
-  source: File | Item;
+  source: File | Item | "practice";
   trigger: HTMLButtonElement;
   controller: AbortController;
   message?: string;
@@ -62,17 +62,29 @@ export function Home({
     restore.current = current.trigger;
     setAttempt(undefined);
   }
-  async function choose(source: File | Item, trigger: HTMLButtonElement) {
+  async function choose(source: Attempt["source"], trigger: HTMLButtonElement) {
     const controller = new AbortController();
     const current = { source, trigger, controller };
     const { signal } = controller;
     setAttempt(current);
     setError("");
     try {
+      let input = source;
+      if (input === "practice") {
+        const response = await fetch("/sample.epub", {
+          signal,
+          mode: "same-origin",
+          redirect: "error",
+        });
+        if (!response.ok) throw Error();
+        input = new File([await response.blob()], "sample.epub", {
+          type: "application/epub+zip",
+        });
+      }
       const record =
-        source instanceof File
-          ? await add(source, signal)
-          : { item: source, book: await read(source) };
+        input instanceof File
+          ? await add(input, signal)
+          : { item: input, book: await read(input) };
       // A cancelled local read can settle after a different book has opened.
       if (!signal.aborted) open(record);
     } catch (e) {
@@ -111,6 +123,15 @@ export function Home({
         </button>
       </header>
       <h1>Library</h1>
+      {import.meta.env.LESY_HELP === "preview" && (
+        <button
+          className="practice"
+          disabled={busy}
+          onClick={(e) => choose("practice", e.currentTarget)}
+        >
+          Try practice EPUB
+        </button>
+      )}
       {error && <aside role="alert">{error}</aside>}
       {attempt && (
         <div className="opening">

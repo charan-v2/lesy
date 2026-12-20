@@ -25,7 +25,7 @@ function post(
 beforeEach(() => {
   vi.stubEnv("VERCEL", "1");
   vi.stubEnv("VERCEL_ENV", "preview");
-  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feat/mobile-reader");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "staging");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -36,6 +36,7 @@ it.each([
   ["VERCEL_ENV", "development"],
   ["VERCEL", ""],
   ["VERCEL_GIT_COMMIT_REF", "main"],
+  ["VERCEL_GIT_COMMIT_REF", "feat/mobile-reader"],
   ["VERCEL_GIT_COMMIT_REF", ""],
 ])("HELP-6 · deny outside the preview for %s=%s", async (key, value) => {
   vi.stubEnv(key, value);
@@ -80,6 +81,7 @@ it("HELP-2 HELP-6 · reject partial words, unsupported examples, extra fields an
   expect((await post("a".repeat(1025))).status).toBe(413);
 });
 it("HELP-2 · a valid preview request uses no model or outgoing HTTP transport", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "test-only");
   const network = vi.fn(() => {
     throw new Error("outgoing request");
   });

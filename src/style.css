@@ -317,6 +317,9 @@ dialog summary:active {
   letter-spacing: -1.8px;
   margin: 38px 0 24px;
 }
+.practice {
+  margin-bottom: 20px;
+}
 .opening {
   position: sticky;
   top: 0;

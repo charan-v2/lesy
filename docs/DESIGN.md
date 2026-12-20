@@ -36,6 +36,17 @@ The first server exercise uses prepared German examples only. Keep the existing 
 | HELP-4 | A pending request | Switch tabs, dismiss or select again | Announce progress, permit closing and reuse the same pending request. Late results cannot replace newer selections, steal focus or change the page. |
 | HELP-5 | A network failure or invalid answer | The request finishes | Show no partial answer. Allow explicit Retry with the same disclosure. Access denial and unsupported passages explain unavailability without prompting another send. Keep all paragraph tabs. |
 | HELP-6 | An unsupported selection, the built-in story or a production deployment | Open help | Unsupported text stays on device. Keep prepared sample notes available and reading independent of the service. No live provider is reachable. |
+| HELP-7 | Protected staging Library | Choose **Try practice EPUB** | Open the bundled original via the importer, without a picker, download prompt or help submission. Repeating it resumes one matching import and leaves the handwritten sample separate. Use OPEN-2–5 for cancellation and recovery. Hide this action outside staging. |
+
+### One-person pilot safety contract
+
+These are server contract tests only. There is no live UI or route. Before activation the sheet must name OpenRouter, show the exact paragraph and selected range, explain the downstream processing and require a fresh **Send to OpenRouter** action. Demo consent cannot authorize this.
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| PILOT-1 | A proposed request | Deployment, verified account, consent, configuration or exact input is missing or invalid | Deny before spending or sending prose. Reading and the prepared demo keep working. |
+| PILOT-2 | An approved pilot account | Multiple attempts race, repeat or exceed either limit | Reserve one request and its maximum cost atomically before sending. Permit one in flight. Reject duplicates, storage failures and overages. Never refund an uncertain outcome. |
+| PILOT-3 | A reserved, consented request | The server exercises the provider contract | Send only the selected paragraph with necessary word metadata through the restricted OpenRouter route. Validate bounded answers. Reject failures without retries, tools or weaker routing. |
 
 ## Library and reading journeys
 
