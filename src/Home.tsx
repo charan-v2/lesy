@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookError, type Book } from "./reader";
 import { add, read, removeImport, sample, shelf, type Item } from "./library";
 
+import { Examples } from "./Examples";
+import type { friendsConfig } from "../server/mode";
+const friends: ReturnType<typeof friendsConfig> = import.meta.env.LESY_FRIENDS;
 type Attempt = {
   source: File | Item | "practice";
   trigger: HTMLButtonElement;
@@ -14,6 +17,15 @@ export function Home({
 }: {
   open: (record: { item: Item; book: Book }) => void;
 }) {
+  const [examples, showExamples] = useState(false);
+  const shortcut = useRef<HTMLButtonElement>(null);
+  const returnFromExamples = useRef(false);
+  useLayoutEffect(() => {
+    if (!examples && returnFromExamples.current) {
+      shortcut.current?.focus();
+      returnFromExamples.current = false;
+    }
+  }, [examples]);
   const [items, setItems] = useState<Item[]>([]);
   const [attempt, setAttempt] = useState<Attempt>();
   const busy = !!attempt && !attempt.message;
@@ -99,6 +111,35 @@ export function Home({
       setAttempt({ ...current, message });
     }
   }
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!friends || location.origin !== friends.origin) return;
+    if (now >= friends.end) {
+      showExamples(false);
+      return;
+    }
+    const next = now < friends.start ? friends.start : friends.end;
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.min(next - Date.now(), 86400000),
+    );
+    return () => clearTimeout(timer);
+  }, [now]);
+  const active =
+    friends &&
+    location.origin === friends.origin &&
+    now >= friends.start &&
+    now < friends.end;
+  if (examples && active && friends)
+    return (
+      <Examples
+        config={friends}
+        leave={() => {
+          returnFromExamples.current = true;
+          showExamples(false);
+        }}
+      />
+    );
   return (
     <main className="library">
       <header>
@@ -123,7 +164,17 @@ export function Home({
         </button>
       </header>
       <h1>Library</h1>
-      {import.meta.env.LESY_STAGING && (
+      {active && (
+        <button
+          className="practice beta"
+          ref={shortcut}
+          disabled={busy}
+          onClick={() => showExamples(true)}
+        >
+          Try AI examples
+        </button>
+      )}
+      {import.meta.env.LESY_STAGING && !active && (
         <button
           className="practice"
           disabled={busy}

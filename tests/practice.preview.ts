@@ -11,6 +11,7 @@ test("HELP-7 · open the practice import directly and resume it without duplicat
       events.push(new URL(r.url()).pathname);
   });
   await page.goto("/");
+  await expect(page.getByText("Try AI examples")).toHaveCount(0);
   const practice = page.getByRole("button", { name: "Try practice EPUB" });
   await expect(practice).toBeInViewport({ timeout: 1500 });
   expect(events).toEqual([]);

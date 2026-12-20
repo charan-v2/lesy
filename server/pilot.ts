@@ -1,4 +1,4 @@
-import { AuthClient } from "@supabase/auth-js";
+import { authenticatedUser } from "./access.ts";
 import { z } from "zod";
 import { train } from "../src/practice.ts";
 import { inWindow } from "./mode.ts";
@@ -41,28 +41,15 @@ export async function pilot(
   if (!bearer) return fail(401);
   const configData = config.data;
   try {
-    const auth = new AuthClient({
-      url: configData.SUPABASE_URL + "/auth/v1",
-      headers: { apikey: configData.SUPABASE_PUBLISHABLE_KEY },
-      autoRefreshToken: false,
-      persistSession: false,
-      detectSessionInUrl: false,
-      fetch: (url, init) =>
-        transport(url, {
-          ...init,
-          redirect: "error",
-          signal: AbortSignal.timeout(5000),
-        }),
-    });
-    const { data, error } = await auth.getUser(bearer[1]);
-    if (
-      error ||
-      !data.user ||
-      data.user.is_anonymous ||
-      data.user.id !== configData.LESY_PILOT_USER_ID
-    )
+    const user = await authenticatedUser(
+      configData.SUPABASE_URL,
+      configData.SUPABASE_PUBLISHABLE_KEY,
+      bearer[1],
+      transport,
+    );
+    if (!user || user.is_anonymous || user.id !== configData.LESY_PILOT_USER_ID)
       return fail(403);
-    const account = data.user.id;
+    const account = user.id;
     if (!inWindow(env, req)) return fail(404);
     const ledger = reservations(db);
     if (!(await ledger.reserve(account, id.data))) return fail(429);

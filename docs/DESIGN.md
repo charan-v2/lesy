@@ -36,7 +36,7 @@ The reader never substitutes stored answers for live processing. Built-in practi
 | HELP-4 | A pending request | Dismiss or change selection | Never display a stale answer over a new selection. |
 | HELP-5 | An invalid answer, network problem or denial | A request finishes | Stop with an unavailable message. No automatic retry or substitute answer. |
 | HELP-6 | The service is closed or the selection is unsupported | Open help | Explain unavailability. Keep paragraph tabs. No definitions, hints, translations or send button. |
-| HELP-7 | Protected staging Library | Choose **Try practice EPUB** | Open the bundled original via the importer, without a picker, download prompt or help submission. Repeating it resumes one matching import even if reload interrupts the last position write. Leave the built-in sample separate. Use OPEN-2–5 for cancellation and recovery. Hide this action outside staging. |
+| HELP-7 | Protected staging Library outside a friends window | Choose **Try practice EPUB** | Open the bundled original via the importer, without a picker, download prompt or help submission. Repeating it resumes one matching import even if reload interrupts the last position write. Leave the built-in sample separate. Use OPEN-2–5 for cancellation and recovery. Hide this action outside staging. |
 
 ### One-person pilot safety contract
 
@@ -49,6 +49,18 @@ The optional practice pilot is closed by default. Only the original train exampl
 | PILOT-3 | A reserved, consented request | The server exercises the provider contract | Send only the selected paragraph with necessary word metadata through the restricted OpenRouter route. Validate bounded answers. Reject failures without retries, tools or weaker routing. |
 | PILOT-4 | The protected staging origin during an approved practice window | Choose the pilot for “stieg” or the whole train sentence | Sign in with an email code. Show the exact paragraph and selection, name OpenRouter and downstream OpenAI, and require **Send to OpenRouter** for each new attempt. Login, tab changes and dismissal send no text. Allow a return to the selection. |
 | PILOT-5 | One consented send | Pending, successful, denied or failed | Show progress and a labeled validated answer for this occurrence only, or a safe stop message. No automatic retry. A closed sheet cannot take over another selection. Exclude production, other hosts, expired windows and all other passages. |
+
+### Friends beta
+
+Keep this exercise separate from the one-person pilot. Reuse verified sign-in and the companion. Restrict processing to fixed examples and reserve both budgets together before requesting help. A shared URL, a stale session or a changed request must never authorize spending. No production access, general book help, signups or automatic invitations.
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| BETA-1 | Approved staging window and branch origin | Choose **Try AI examples** | Open three original German sentences without Files, a download or any change to the bookshelf. When the window expires, return from examples to Library. Outside the window the route and action are closed. |
+| BETA-2 | A selected word or paragraph | Sign in and review the selection | Highlight the exact occurrence, identify OpenRouter and OpenAI, disclose paid processing and require a separate send. No text leaves during selection or sign-in. Accept only fixed example and target identifiers. |
+| BETA-3 | A verified named tester | Two requests compete for the final user or shared allowance | Commit both reservations or neither. Deny unknown, revoked, expired, repeated, over-limit and unavailable requests before calling the provider. No refunds on uncertainty. |
+| BETA-4 | A consented example | A response arrives or fails | Show a validated answer for the current occurrence or a clear stop message. Ignore dismissed results. Never substitute an answer. One paragraph send covers all tabs. |
+| BETA-5 | Identical example text across checks | Compare results | Distinguish boarding from a price increase and both senses of “Bank”. Require exact word references, gradual language hints and a faithful translation. Separate fixture evidence from live quality review. |
 
 ## Library and reading journeys
 

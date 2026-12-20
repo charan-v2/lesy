@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { Choice } from "./practice";
+import { useState, useRef, useEffect } from "react";
 import { Companion } from "./Companion";
 import { validate, type Answer, type Query } from "./help";
 import type { practiceConfig } from "../server/mode";
@@ -10,15 +11,27 @@ let token = "";
 let sending = false;
 export function PracticePilot({
   config,
+  choice,
   q,
   back,
   tab,
 }: {
   config: Config;
+  choice?: Choice;
   q: Query;
   back: () => void;
   tab: string;
 }) {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const [problem, report] = useState(
+    "Live help is unavailable. No automatic retry.",
+  );
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code" | "consent" | "stopped">(
@@ -63,11 +76,13 @@ export function PracticePilot({
           type: "email",
         });
         if (error || !data.session?.access_token) throw Error();
+        if (!alive.current) return;
         token = data.session.access_token;
         setCode("");
         setStep("consent");
       }
     } catch {
+      report("Couldn’t verify access. Check the invited address and code.");
       setStep("stopped");
     } finally {
       setBusy(false);
@@ -82,23 +97,35 @@ export function PracticePilot({
     sending = true;
     setBusy(true);
     try {
-      const result = await fetch("/api/pilot", {
+      const result = await fetch(choice ? "/api/friends" : "/api/pilot", {
         method: "POST",
         mode: "same-origin",
         redirect: "error",
         cache: "no-store",
         signal: AbortSignal.timeout(45000),
-        body: JSON.stringify(q),
+        body: JSON.stringify(choice ?? q),
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + token,
-          "X-Lesy-Mode": "openrouter",
-          "X-Lesy-Consent": "send-to-openrouter",
+          ...(choice
+            ? { "X-Lesy-Consent": "send-example-to-openrouter" }
+            : {
+                "X-Lesy-Mode": "openrouter",
+                "X-Lesy-Consent": "send-to-openrouter",
+              }),
           "Idempotency-Key": crypto.randomUUID(),
         },
       });
       if (!result.ok) {
-        if (result.status === 401 || result.status === 403) token = "";
+        if (result.status === 401 || result.status === 403) {
+          token = "";
+          report(
+            "Access unavailable. Check that your invitation is still active.",
+          );
+        } else if (choice && result.status === 429)
+          report("The individual or shared allowance is used up.");
+        else if (choice && result.status === 409)
+          report("A request is already pending or has been used.");
         throw Error();
       }
       setAnswer(validate(q, await result.json()));
@@ -125,20 +152,33 @@ export function PracticePilot({
     );
   return (
     <div className="content">
-      <strong>OpenRouter practice pilot</strong>
+      {!choice && <strong>OpenRouter practice pilot</strong>}
       {busy ? (
         <p role="status">
           {step === "consent" ? "Getting help…" : "Checking access…"}
         </p>
       ) : step === "stopped" ? (
-        <p role="alert">Live help is unavailable. No automatic retry.</p>
+        <p role="alert">{problem}</p>
       ) : step === "consent" ? (
         <>
-          <p lang="de">{q.paragraph}</p>
+          <p lang="de">
+            {q.selection ? (
+              <>
+                {q.paragraph.slice(0, q.selection.start)}
+                <mark>{text}</mark>
+                {q.paragraph.slice(q.selection.end)}
+              </>
+            ) : (
+              q.paragraph
+            )}
+          </p>
           <p className="notice">
             {q.selection ? "Selected word: " + text : "Whole paragraph"} · Send
             this paragraph and selection to OpenRouter for processing by OpenAI?
-            This uses paid credits. The rest of your book stays here.
+            This uses paid credits.{" "}
+            {choice
+              ? "Only this example is shared."
+              : "The rest of your book stays here."}
           </p>
           <button onClick={send}>Send to OpenRouter</button>
           <button
@@ -188,7 +228,9 @@ export function PracticePilot({
           </button>
         </form>
       )}
-      <button onClick={back}>Back to selection</button>
+      <button onClick={back}>
+        {choice ? "Back to examples" : "Back to selection"}
+      </button>
     </div>
   );
 }

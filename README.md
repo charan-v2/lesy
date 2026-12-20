@@ -50,6 +50,8 @@ Choose **German sample** in Library to read [the original practice story](public
 
 Help uses OpenRouter only during an approved staging window. Sign-in and selection do not submit the passage. Review the disclosure and explicitly choose **Send to OpenRouter**. If help is disabled or a selection is unsupported, the sheet reports that without showing a substitute definition, hint or translation. The local reader and production have no active provider.
 
+The separate [friends beta](docs/ARCHITECTURE.md#friends-beta) is closed by default. During an approved staging window **Try AI examples** replaces the practice import shortcut and opens three original sentences for named testers. Imported books stay local.
+
 ## Checks
 
 ```sh
@@ -65,6 +67,8 @@ LESY_TEST_PRODUCTION=1 npm run e2e
 Stop the dev server before Playwright starts its own. With an installed Chromium, skip the browser download and use `CHROMIUM_PATH=/usr/bin/chromium npm run e2e`.
 
 Playwright builds the app and simulates mobile Chromium. The preview suite tests the built reader with isolated local fixtures. It does not verify deployed routing or authentication. The production simulation checks that the practice shortcut stays hidden. The separate [OpenRouter pilot contract](docs/ARCHITECTURE.md#live-prerequisites) uses mocked HTTP and temporary local PostgreSQL tests. The optional paid route stays closed by default. A staging key alone cannot enable it. See the [controlled staging check](docs/ARCHITECTURE.md#controlled-staging-check). Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
+
+To check simultaneous budget reservations, run `PG_BIN=/path/to/postgresql/bin node tests/limits.mjs` as a non-root Linux user with PostgreSQL 17 installed. It starts a temporary local database on a private Unix socket and uses eight independent connections. It never needs hosted database access.
 
 ## Project notes
 

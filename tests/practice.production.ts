@@ -7,6 +7,7 @@ test("HELP-6 HELP-7 · production has no practice action or external help", asyn
     if (r.url().includes("/api/")) calls.push(r.url());
   });
   await page.goto("/");
+  await expect(page.getByText("Try AI examples")).toHaveCount(0);
   await expect(page.getByText("German sample", { exact: true })).toBeVisible();
   await expect(page.getByText("Try practice EPUB")).toHaveCount(0);
   const picker = page.waitForEvent("filechooser");

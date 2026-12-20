@@ -595,3 +595,31 @@ dialog.contents-page {
   border: 1px solid #bac4b9;
   border-radius: 12px;
 }
+.beta {
+  background: #215947;
+  color: white;
+}
+.examples section {
+  padding: 20px 0;
+  border-top: 1px solid #d8ddd2;
+}
+.examples section p {
+  font-size: 23px;
+  line-height: 1.9;
+  margin: 0 0 12px;
+}
+.examples section p button {
+  font: inherit;
+  background: none;
+  padding: 0;
+  color: #18533d;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.examples dialog mark {
+  color: inherit;
+  background: #ffe49b;
+}
+.examples .content > button {
+  margin: 4px 6px 4px 0;
+}
