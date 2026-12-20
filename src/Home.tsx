@@ -8,6 +8,7 @@ export function Home({
   open: (record: { item: Item; book: Book }) => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [rich, setRich] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Item>();
@@ -48,7 +49,7 @@ export function Home({
     try {
       open(
         source instanceof File
-          ? await add(source)
+          ? await add(source, rich)
           : { item: source, book: await read(source) },
       );
     } catch (e) {
@@ -177,6 +178,14 @@ export function Home({
           </div>
         </div>
       </dialog>
+      <label className="experiment">
+        <input
+          type="checkbox"
+          checked={rich}
+          onChange={(e) => setRich(e.target.checked)}
+        />{" "}
+        Try Foliate for this import (experimental)
+      </label>
       <p className="privacy">
         Import a DRM-free EPUB from Files. Books and reading positions stay in
         this browser.

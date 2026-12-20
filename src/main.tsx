@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { paginate } from "./foliate";
+import type { Format } from "./folioLayout";
 import { chapterStarts } from "./navigation";
 import { printedContents, type PrintedLink } from "./printed";
 import { Contents, outline, atWord, wordIndex } from "./Contents";
@@ -8,30 +11,44 @@ import { Companion } from "./Companion";
 import { createRoot } from "react-dom/client";
 import {
   memo,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
-  type PointerEvent,
+  type PointerEvent as ReactPointer,
   type ReactNode,
 } from "react";
 import { words, type Book, type Passage } from "./reader";
 import "./style.css";
 
+type Gesture = ReactPointer | PointerEvent;
 function App() {
   const [current, open] = useState<{ item: Item; book: Book }>();
   if (!current) return <Home open={open} />;
   return (
     <main>
-      <Reader {...current} home={() => open(undefined)} />
+      <Reader
+        key={current.book.layout ? "foliate" : "plain"}
+        {...current}
+        fallback={(word) =>
+          open({
+            item: { ...current.item, word, textOnly: true },
+            book: { ...current.book, layout: undefined },
+          })
+        }
+        home={() => open(undefined)}
+      />
     </main>
   );
 }
 
 // Keep the original word spans and offsets, including across inline emphasis.
-function prose(text: string, links: PrintedLink[] = []) {
+function prose(text: string, links: PrintedLink[] = [], format?: Format) {
   const output: ReactNode[] = [];
   let part: ReactNode[] = [];
-  let i = 0;
+  let i = 0,
+    run = 0;
+  const emphasis = format?.emphasis ?? [];
   function finish() {
     const link = links[i++];
     if (part.length) {
@@ -52,10 +69,19 @@ function prose(text: string, links: PrintedLink[] = []) {
   }
   for (const { segment, index, isWordLike } of words(text)) {
     while (links[i] && index >= links[i].end) finish();
+    while (emphasis[run] && index >= emphasis[run][1]) run++;
     const list = links[i] && index >= links[i].start ? part : output;
     list.push(
       isWordLike ? (
-        <span key={index} data-start={index}>
+        <span
+          key={index}
+          data-start={index}
+          style={
+            emphasis[run] && index >= emphasis[run][0]
+              ? { fontStyle: "italic" }
+              : undefined
+          }
+        >
           {segment}
         </span>
       ) : (
@@ -74,15 +100,24 @@ const Text = memo(({ book }: { book: Book }) => {
   return (
     <>
       {book.passages.map(({ heading, text }, i) => {
+        const format = book.layout?.[i];
         const Tag = heading ? "h2" : "p";
         return (
           <Tag
-            className={starts.has(i) ? "chapter-start" : undefined}
+            style={format?.center ? { textAlign: "center" } : undefined}
+            className={
+              starts.has(i) || (i > 0 && format?.before)
+                ? "chapter-start"
+                : undefined
+            }
             key={i}
             data-index={i}
             id={"passage-" + i}
           >
-            <span className="prose">{prose(text, printed.links[i])}</span>
+            {format?.image && <img data-image={i} alt={format.image.alt} />}
+            <span className="prose">
+              {prose(text, printed.links[i], format)}
+            </span>
           </Tag>
         );
       })}
@@ -105,11 +140,17 @@ function Reader({
   book,
   item,
   home,
+  fallback,
 }: {
   book: Book;
   item: Item;
   home: () => void;
+  fallback: (word: number) => void;
 }) {
+  const [publication] = useState(() =>
+    book.layout ? document.createElement("article") : null,
+  );
+  const engine = useRef<ReturnType<typeof paginate> | null>(null);
   const contentsView = useRef<HTMLDialogElement>(null);
   const jumped = useRef(false);
   const tocButton = useRef<HTMLButtonElement>(null);
@@ -142,7 +183,7 @@ function Reader({
     mark(item, word).catch(() => setFailed(true));
   }
   const frame = useRef<HTMLDivElement>(null),
-    flow = useRef<HTMLElement>(null),
+    flow = useRef<HTMLElement>(publication),
     dialog = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState(0),
     [count, setCount] = useState(1),
@@ -181,6 +222,10 @@ function Reader({
     setPage(destination);
   }
   function position(word: number) {
+    if (engine.current) {
+      engine.current.jump(word);
+      return;
+    }
     const root = flow.current!;
     const width = Math.floor(frame.current!.getBoundingClientRect().width);
     if (!width) return;
@@ -208,7 +253,7 @@ function Reader({
     if (contentsView.current?.open) {
       jumped.current = true;
       contentsView.current.close();
-    } else flow.current?.focus({ preventScroll: true });
+    } else (publication ? frame : flow).current?.focus({ preventScroll: true });
   }
   function follow(link: HTMLAnchorElement) {
     cancel();
@@ -219,10 +264,36 @@ function Reader({
     });
     if (word < nodes.length) jump(word);
   }
+  const onDown = useEffectEvent(down),
+    onMove = useEffectEvent(move),
+    onUp = useEffectEvent(up),
+    onKey = useEffectEvent(key);
   useLayoutEffect(() => {
     const box = frame.current!;
     rows.current = outline(book, flow.current!);
     save(item.word);
+    if (publication && book.layout) {
+      engine.current = paginate(box, publication, book.layout, item.word, {
+        down: onDown,
+        move: onMove,
+        up: onUp,
+        key: onKey,
+        cancel,
+        follow,
+        fallback: () => fallback(anchor.current),
+        relocate(page, count, size, turned) {
+          stride.current = size;
+          setPage(page);
+          setCount(count);
+          if (turned) save(firstWord(page).index);
+        },
+      });
+      return () => {
+        cancel();
+        engine.current?.destroy();
+        engine.current = null;
+      };
+    }
     const observer = new ResizeObserver(() => position(anchor.current));
     position(anchor.current);
     observer.observe(box);
@@ -247,19 +318,20 @@ function Reader({
     dialog.current!.showModal();
     return () => chosen?.classList.remove("selected");
   }, [selection]);
-  function down(e: PointerEvent) {
-    if (
-      !e.isPrimary ||
-      e.button !== 0 ||
-      e.clientX < 20 ||
-      e.clientX > innerWidth - 20
-    )
-      return;
+  function down(e: Gesture) {
+    const owner = (e.target as HTMLElement).ownerDocument;
+    const x =
+      e.clientX +
+      (owner.defaultView?.frameElement?.getBoundingClientRect().left ?? 0);
+    if (!e.isPrimary || e.button !== 0 || x < 20 || x > innerWidth - 20) return;
     const target = e.target as HTMLElement;
     const link = target.closest<HTMLAnchorElement>(".printed-link");
     const paragraph =
       !link && target.closest(".prose") && hit(target, book, true);
-    e.currentTarget.setPointerCapture(e.pointerId);
+    (owner === document
+      ? (e.currentTarget as Element)
+      : owner.documentElement
+    ).setPointerCapture(e.pointerId);
     active.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -276,7 +348,7 @@ function Reader({
       }, 550),
     };
   }
-  function move(e: PointerEvent) {
+  function move(e: Gesture) {
     const a = active.current;
     if (
       a &&
@@ -288,7 +360,7 @@ function Reader({
       previous.current = null;
     }
   }
-  function up(e: PointerEvent) {
+  function up(e: Gesture) {
     const a = active.current;
     if (!a || e.pointerId !== a.id) return;
     move(e);
@@ -305,7 +377,7 @@ function Reader({
         turn(page - Math.sign(dx));
       return;
     }
-    const target = document.elementFromPoint(
+    const target = (e.target as HTMLElement).ownerDocument.elementFromPoint(
       e.clientX,
       e.clientY,
     ) as HTMLElement | null;
@@ -344,6 +416,10 @@ function Reader({
     const destination = Math.max(0, Math.min(next, count - 1));
     cancel();
     if (destination === page) return;
+    if (engine.current) {
+      engine.current.turn(destination - page);
+      return;
+    }
     save(firstWord(destination).index);
     showPage(destination);
   }
@@ -351,29 +427,29 @@ function Reader({
     const { node } = firstWord(page);
     if (node) select(hit(node, book, true));
   }
-  useLayoutEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (
-        dialog.current?.open ||
-        contentsView.current?.open ||
-        controls.current?.contains(e.target as Node) ||
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.shiftKey ||
-        e.defaultPrevented
-      )
-        return;
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        turn(page + (e.key === "ArrowRight" ? 1 : -1));
-      }
+  function key(e: KeyboardEvent) {
+    if (
+      dialog.current?.open ||
+      contentsView.current?.open ||
+      controls.current?.contains(e.target as Node) ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.defaultPrevented
+    )
+      return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      turn(page + (e.key === "ArrowRight" ? 1 : -1));
     }
+  }
+  useLayoutEffect(() => {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [page, count]);
   function turnFromButton(delta: number) {
-    flow.current?.focus({ preventScroll: true });
+    (publication ? frame : flow).current?.focus({ preventScroll: true });
     turn(page + delta);
   }
   return (
@@ -442,17 +518,24 @@ function Reader({
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div ref={frame} className="frame">
-          <article
-            lang="de"
-            tabIndex={-1}
-            ref={flow}
-            style={{ columnGap: gap }}
-          >
-            <Text book={book} />
-          </article>
+        <div
+          ref={frame}
+          className="frame"
+          tabIndex={publication ? -1 : undefined}
+        >
+          {!publication && (
+            <article
+              lang="de"
+              tabIndex={-1}
+              ref={flow}
+              style={{ columnGap: gap }}
+            >
+              <Text book={book} />
+            </article>
+          )}
         </div>
       </div>
+      {publication && createPortal(<Text book={book} />, publication)}
       <footer>
         <button
           aria-label="Previous page"
@@ -501,6 +584,11 @@ function Reader({
         >
           Paragraph help
         </button>
+        {publication && (
+          <button onClick={() => fallback(anchor.current)}>
+            Use text reader
+          </button>
+        )}
         <div className="word-choice">
           <select ref={wordChoice} aria-label="Word on this page" lang="de">
             {pageWords.map((node, i) => (
@@ -529,7 +617,11 @@ function Reader({
           aria-label="Table of contents"
           onClose={() => {
             setList(undefined);
-            const target = jumped.current ? flow : tocButton;
+            const target = jumped.current
+              ? publication
+                ? frame
+                : flow
+              : tocButton;
             jumped.current = false;
             target.current?.focus({ preventScroll: true });
           }}
@@ -561,7 +653,7 @@ function Reader({
         onClose={() => {
           if (dialog.current?.open) return;
           select(undefined);
-          flow.current?.focus({ preventScroll: true });
+          (publication ? frame : flow).current?.focus({ preventScroll: true });
         }}
         onPointerDown={(e) => {
           if (e.target === dialog.current) dialog.current.close();

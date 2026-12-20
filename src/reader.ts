@@ -1,3 +1,5 @@
+import { presentation, pictures, type Layout } from "./folioLayout";
+import { splitRepair } from "./split";
 import {
   declared,
   isContents,
@@ -23,6 +25,7 @@ export type Book = {
   passages: Passage[];
   contents?: Chapter[];
   printed?: Printed;
+  layout?: Layout;
 };
 export function words(text: string) {
   return Array.from(
@@ -31,7 +34,8 @@ export function words(text: string) {
 }
 
 // Parse as data only. No book nodes, URLs or styles enter the browser DOM.
-function parse(xml: string) {
+function parse(xml: string, rich = false) {
+  const style = rich ? presentation() : undefined;
   const parser = epubXml();
   const anchors = new Map<string, Location>();
   const marks = new Set<number>();
@@ -123,6 +127,7 @@ function parse(xml: string) {
     }
     if (body) {
       remember(a, name);
+      style?.open(blocks.length, name, a);
       if (name === "a") href = a.href;
       else if (
         !buffer.trim() &&
@@ -143,6 +148,7 @@ function parse(xml: string) {
         const chunk = value.replace(/\s+/gu, " ");
         const start = buffer.length;
         buffer += buffer.endsWith(" ") ? chunk.trimStart() : chunk;
+        style?.append(blocks.length, buffer, buffer.length - start);
         if (href !== undefined && buffer.length > start) {
           const prev = links.at(-1);
           if (
@@ -171,6 +177,7 @@ function parse(xml: string) {
       skip--;
       return;
     }
+    if (body) style?.close(name);
     if (name === "a") href = undefined;
     if (name === "title" && uri === dc) inTitle = false;
     if (body && (boundary.test(name) || name === "body")) {
@@ -193,6 +200,7 @@ function parse(xml: string) {
     blocks,
     anchors,
     links,
+    style,
     marks,
     ends,
     guide,
@@ -203,7 +211,7 @@ function parse(xml: string) {
 
 export class BookError extends Error {}
 const limit = 20 * 1024 * 1024;
-export async function openBook(file: Blob): Promise<Book> {
+export async function openBook(file: Blob, rich = false): Promise<Book> {
   if (file.size > limit)
     throw new BookError("Choose an EPUB file up to 20 MiB.");
   const zip = new ZipReader(
@@ -244,6 +252,11 @@ export async function openBook(file: Blob): Promise<Book> {
       start: number;
       links: ReturnType<typeof parse>["links"];
     }[] = [];
+    const layout: Layout = {};
+    const images = new Map<
+      number,
+      { base: string; src: string; alt: string }
+    >();
     let length = 0;
     for (const [spine, id] of order.entries()) {
       const href = items.get(id);
@@ -251,7 +264,7 @@ export async function openBook(file: Blob): Promise<Book> {
       const filePath = localLink(path, href).path;
       let chapter;
       try {
-        chapter = parse(await read(filePath));
+        chapter = parse(await read(filePath), rich);
       } catch (error) {
         if (href === nav) continue;
         throw error;
@@ -281,6 +294,10 @@ export async function openBook(file: Blob): Promise<Book> {
         targets.set(filePath, points);
       }
       for (const [paragraph, block] of blocks.entries()) {
+        const format = chapter.style?.layout[paragraph];
+        if (format) layout[passages.length] = format;
+        const image = chapter.style?.images.get(paragraph);
+        if (image) images.set(passages.length, { base: filePath, ...image });
         length += block.text.length;
         if (length > 500000)
           throw new BookError(
@@ -294,6 +311,7 @@ export async function openBook(file: Blob): Promise<Book> {
       }
     }
     if (!passages.length) throw Error();
+    const addresses = new Map<number, string>();
     for (const { base, start, links } of pending)
       for (const link of links) {
         const block = start + link.block;
@@ -304,6 +322,18 @@ export async function openBook(file: Blob): Promise<Book> {
           target: resolveTarget(base, link.href, targets),
         });
         sources.set(block, row);
+        if (
+          !row.at(-1)?.target &&
+          link.start === 0 &&
+          link.end === passages[block].text.length
+        ) {
+          try {
+            const { path, id } = localLink(base, link.href);
+            if (id) addresses.set(block, JSON.stringify([path, id]));
+          } catch {
+            /* Not a local reference. */
+          }
+        }
       }
     function mark(base: string, href: string) {
       const point = resolveTarget(base, href, targets);
@@ -316,20 +346,65 @@ export async function openBook(file: Blob): Promise<Book> {
       try {
         const file = localLink(path, href).path;
         const landmarks: string[] = [];
-        const rows = declared(
-          await read(file),
-          href !== nav,
+        const xml = await read(file);
+        const ncxFile = href !== nav;
+        if (ncxFile && addresses.size) {
+          const printedRows = new Set<number>();
+          printedContents(
+            { title, passages, contents },
+            new Set(marked),
+            sources,
+            ends,
+            printedRows,
+          );
+          for (const block of addresses.keys())
+            if (!printedRows.has(block)) addresses.delete(block);
+        }
+        const repair =
+          ncxFile && addresses.size
+            ? splitRepair(passages, targets, addresses)
+            : undefined;
+        let rows = declared(
+          xml,
+          ncxFile,
           file,
           targets,
           landmarks,
+          repair?.propose,
         );
+        if (repair?.commit()) {
+          rows = declared(xml, true, file, targets);
+          for (const { base, start, links } of pending)
+            for (const link of links) {
+              const block = start + link.block;
+              if (addresses.has(block))
+                sources.get(block)![0].target = resolveTarget(
+                  base,
+                  link.href,
+                  targets,
+                );
+            }
+        }
         for (const landmark of landmarks) mark(file, landmark);
         contents = combine(contents, rows);
       } catch {
         /* Optional navigation can be missing or malformed. */
       }
     }
-    const book = { title: title.trim() || "Untitled", passages, contents };
+    const book: Book = {
+      title: title.trim() || "Untitled",
+      passages,
+      contents,
+    };
+    if (rich && passages.some((p) => /\p{L}/u.test(p.text))) {
+      await pictures(
+        layout,
+        images,
+        entries.filter((e) => !e.directory),
+        remaining,
+      );
+      book.layout = layout;
+    }
     return { ...book, printed: printedContents(book, marked, sources, ends) };
   } finally {
     await zip.close();

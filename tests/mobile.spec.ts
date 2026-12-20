@@ -3,7 +3,7 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   page,
 }) => {
   await page.goto("/");
-  const picker = page.locator("input");
+  const picker = page.locator("input[type=file]");
   await picker.setInputFiles({
     name: "invalid.epub",
     mimeType: "application/epub+zip",

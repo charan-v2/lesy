@@ -1,7 +1,13 @@
 import { openDB, type DBSchema } from "idb";
 import { openBook, type Book } from "./reader";
 
-export type Item = { id: string; title: string; word: number; opened: number };
+export type Item = {
+  id: string;
+  title: string;
+  word: number;
+  opened: number;
+  textOnly?: boolean;
+};
 export const sample: Item = {
   id: "sample",
   title: "Das letzte Licht",
@@ -48,8 +54,8 @@ function sameReadingOrder(a: Book, b: Book) {
   );
 }
 
-export async function add(file: File) {
-  const book = await openBook(file);
+export async function add(file: File, rich = false) {
+  const book = await openBook(file, rich);
   const tx = (await database()).transaction(["items", "books"], "readwrite");
   const items = tx.objectStore("items");
   const books = tx.objectStore("books");
@@ -61,7 +67,8 @@ export async function add(file: File) {
     if (!stored || !sameReadingOrder(stored, book)) continue;
     if ((stored.contents?.length ?? 0) > (book.contents?.length ?? 0))
       book.contents = stored.contents;
-    await Promise.all([books.put(book, item.id), tx.done]);
+    if (book.layout) delete item.textOnly;
+    await Promise.all([books.put(book, item.id), items.put(item), tx.done]);
     return { book, item };
   }
   const item: Item = {
@@ -79,6 +86,7 @@ export async function read(item: Item) {
     return openBook(await (await fetch("/sample.epub")).blob());
   const book = await (await database()).get("books", item.id);
   if (!book) throw Error();
+  if (item.textOnly) delete book.layout;
   return book;
 }
 

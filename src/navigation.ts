@@ -112,6 +112,7 @@ export function declared(
   base: string,
   targets: Targets,
   landmarks: string[] = [],
+  missing?: (base: string, href: string, label: string) => void,
 ) {
   const result: Chapter[] = [];
   for (const link of links(xml, ncx, landmarks)) {
@@ -122,6 +123,7 @@ export function declared(
     if (!label) continue;
     const point = resolveTarget(base, link.href, targets);
     if (point) result.push({ ...point, label, depth: Math.min(3, link.depth) });
+    else missing?.(base, link.href, label);
   }
   return result;
 }

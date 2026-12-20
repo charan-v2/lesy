@@ -564,3 +564,15 @@ dialog.contents-page {
   background: #a13429;
   color: white;
 }
+.experiment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  margin-top: 18px;
+}
+foliate-paginator {
+  width: round(down, 100%, 1px);
+  margin: auto;
+}

@@ -18,6 +18,7 @@ export function printedContents(
   marked = new Set<number>(),
   anchors = new Map<number, SourceLink[]>(),
   ends = new Set<number>(),
+  printedRows?: Set<number>,
 ): Printed {
   const labels = new Map<string, Location | null>();
   const destinations = new Set<number>();
@@ -78,6 +79,7 @@ export function printedContents(
     }
     if (!inside) continue;
     if (source) {
+      printedRows?.add(i);
       // A broken or external href cannot fall back to a similarly named chapter.
       const valid = source.filter(
         (a): a is PrintedLink => a.target !== undefined && a.target.block !== i,
