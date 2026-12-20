@@ -1,7 +1,9 @@
 import { createServer } from "node:http";
+import { Readable } from "node:stream";
 import sirv from "sirv";
-import { request, target, validate } from "../src/help.ts";
-import { mode, live, demo } from "./provider.ts";
+import preview from "../api/help.ts";
+import { mode } from "./mode.ts";
+import { respond } from "./endpoint.ts";
 
 const host = "127.0.0.1:5173";
 const provider = mode(process.env);
@@ -21,40 +23,35 @@ createServer(async (req, res) => {
     return assets(req, res);
   }
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Content-Type", "application/json");
-  if (req.method === "GET") return res.end(JSON.stringify(provider));
-  if (provider === "off") return fail(503);
-  if (
-    req.method !== "POST" ||
-    req.headers.origin !== "http://" + host ||
-    req.headers["x-lesy-mode"] !== provider ||
-    req.headers["content-type"] !== "application/json"
-  )
-    return fail(403);
-  let q;
-  try {
-    let body = "";
-    req.setEncoding("utf8");
-    for await (const chunk of req) {
-      body += chunk;
-      if (body.length > 20000) return fail(413);
-    }
-    q = request.parse(JSON.parse(body));
-    target(q);
-  } catch {
-    return fail(400);
+  if (provider !== "preview" && req.method === "GET") {
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify(provider));
   }
   const now = Date.now();
   starts = starts.filter((t) => now - t < 60000);
-  if (active >= 2 || starts.length >= 12) return fail(429);
-  starts.push(now);
+  if (active >= 2 || (provider === "demo" && starts.length >= 12))
+    return fail(429);
+  if (provider === "demo") starts.push(now);
   active++;
   try {
-    const raw = provider === "demo" ? demo(q) : await live(q);
-    if (provider === "demo" && !raw) return fail(422);
-    res.end(JSON.stringify(validate(q, raw)));
+    const init: RequestInit & { duplex: "half" } = {
+      method: req.method,
+      headers: new Headers(req.headers as Record<string, string>),
+      body:
+        req.method === "POST"
+          ? (Readable.toWeb(req) as ReadableStream<Uint8Array>)
+          : undefined,
+      duplex: "half",
+    };
+    const input = new Request("http://" + host + req.url, init);
+    const response =
+      provider === "preview"
+        ? await preview.fetch(input)
+        : await respond(input, provider);
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(new Uint8Array(await response.arrayBuffer()));
   } catch {
-    fail(502);
+    fail(400);
   } finally {
     active--;
   }

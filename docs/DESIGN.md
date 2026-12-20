@@ -24,6 +24,19 @@ Paragraph tabs run horizontally in this order.
 
 Show loading and retry states inside the sheet. Allow immediate dismissal. Never replace a newer selection with a late result.
 
+### Contextual help in the private preview
+
+The first server exercise uses prepared German examples only. Keep the existing reading gestures, location and tabs. Live AI, accounts and persistent help history are outside this change.
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| HELP-1 | A local import | Read, select, switch tabs or close | Nothing is sent to the help endpoint. For a supported selection, explain what would go to Lesy and that the demo uses no AI. An explicit send action is required for every new request. |
+| HELP-2 | A supported word | Send the example | Send only its paragraph and exact range. Show a labeled German definition and optional English gloss for that occurrence. Distinguish repeated words and separated verbs in context. |
+| HELP-3 | A supported paragraph | Choose any tab and send | One request supplies Vocabulary, two progressive language hints and a plain-English Translation. Keep the chosen tab. Switching tabs or reopening the same result sends nothing further. |
+| HELP-4 | A pending request | Switch tabs, dismiss or select again | Announce progress, permit closing and reuse the same pending request. Late results cannot replace newer selections, steal focus or change the page. |
+| HELP-5 | A network failure or invalid answer | The request finishes | Show no partial answer. Allow explicit Retry with the same disclosure. Access denial and unsupported passages explain unavailability without prompting another send. Keep all paragraph tabs. |
+| HELP-6 | An unsupported selection, the built-in story or a production deployment | Open help | Unsupported text stays on device. Keep prepared sample notes available and reading independent of the service. No live provider is reachable. |
+
 ## Library and reading journeys
 
 | Starting point | Action | Result |
@@ -31,7 +44,7 @@ Show loading and retry states inside the sheet. Allow immediate dismissal. Never
 | Reader | Tap the contents icon | Open full-page Contents at the current section. Choose a row to jump and save its word, or dismiss to keep your place. |
 | Reader | Tap the centered title | Open word and paragraph help controls without leaving the page. |
 | Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
-| Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Local demo, sample and OpenAI answers have distinct labels. |
+| Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Prepared examples are clearly labeled. |
 | Sheet | Tap ×, tap outside or pull the handle down | Remove the highlight and restore focus without moving the page. |
 
 ### Opening a book

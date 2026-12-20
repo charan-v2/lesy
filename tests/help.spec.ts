@@ -1,38 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { ZipWriter, Uint8ArrayWriter, TextReader } from "@zip.js/zip.js";
-
-const train = "Er stieg in den Zug ein.";
-const price = "Der Preis stieg um ein Prozent.";
-async function importBook(page: Page) {
-  const zip = new ZipWriter(new Uint8ArrayWriter());
-  for (const [name, data] of Object.entries({
-    mimetype: "application/epub+zip",
-    "META-INF/container.xml":
-      '<container><rootfile full-path="book.opf"/></container>',
-    "book.opf":
-      '<package><metadata><dc:title>Private title</dc:title></metadata><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
-    "a.xhtml":
-      "<html><body><p>" + train + "</p><p>" + price + "</p></body></html>",
-  }))
-    await zip.add(name, new TextReader(data));
-  const buffer = Buffer.from(await zip.close());
-  await page.goto("/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Import EPUB" }).tap();
-  await (
-    await chooser
-  ).setFiles({
-    name: "private.epub",
-    mimeType: "application/epub+zip",
-    buffer,
-  });
-  await expect(page.locator("article p")).toHaveCount(2);
-}
-async function select(page: Page, i: number, word: string) {
-  const w = page.locator("article p").nth(i).getByText(word, { exact: true });
-  await w.tap();
-  await w.tap();
-}
+import { test, expect } from "@playwright/test";
+import { importBook, select, train, price } from "./helpFixture";
 test("actual local demo, retry, paragraph reuse and exact word context", async ({
   page,
 }) => {
@@ -74,15 +41,13 @@ test("actual local demo, retry, paragraph reuse and exact word context", async (
     selection: { start: 10, end: 15 },
   });
 });
-test("simulated live consent, delayed response and malformed output", async ({
-  page,
-}) => {
+test("HELP-4 HELP-5 · delayed demo and malformed output", async ({ page }) => {
   let calls = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/help", async (route) => {
     if (route.request().method() === "GET")
-      return route.fulfill({ json: "live" });
+      return route.fulfill({ json: "demo" });
     calls++;
     if (calls === 1) {
       await gate;
@@ -104,7 +69,7 @@ test("simulated live consent, delayed response and malformed output", async ({
   await importBook(page);
   await select(page, 0, "stieg");
   const dialog = page.getByRole("dialog");
-  const send = dialog.getByText("Send paragraph to OpenAI");
+  const send = dialog.getByText("Show demo");
   await expect(send).toBeVisible();
   expect(calls).toBe(0);
   await send.tap();
@@ -124,7 +89,11 @@ test("server rejects cross-origin, wrong mode, extra metadata and invalid offset
   baseURL,
 }) => {
   const data = { paragraph: train, selection: null };
-  const headers = { origin: baseURL!, "x-lesy-mode": "demo" };
+  const headers = {
+    origin: baseURL!,
+    "x-lesy-mode": "demo",
+    "x-lesy-consent": "send-selection",
+  };
   for (const [origin, mode] of [
     ["https://example.invalid", "demo"],
     [baseURL!, "live"],
@@ -138,11 +107,15 @@ test("server rejects cross-origin, wrong mode, extra metadata and invalid offset
   for (const invalid of [
     { ...data, title: "private" },
     { ...data, selection: { start: 1, end: 3 } },
-    { ...data, paragraph: "a".repeat(3001) },
   ]) {
     const r = await request.post("/api/help", { headers, data: invalid });
     expect(r.status()).toBe(400);
   }
+  const oversized = await request.post("/api/help", {
+    headers,
+    data: { ...data, paragraph: "a".repeat(3001) },
+  });
+  expect(oversized.status()).toBe(413);
 });
 
 test("a disabled provider keeps all paragraph tabs without sending the passage", async ({

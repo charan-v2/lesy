@@ -8,17 +8,18 @@ Represent a selection by book identity, spine item, paragraph and exact text ran
 
 ## Assistance
 
-Use a TypeScript serverless endpoint on Vercel with a server-only OpenAI key. Validate input, limit usage and restrict access before enabling a paid endpoint. Treat book content as untrusted data. Disclose remote processing before first use. Never transmit a whole book or log passage text.
+[HELP-1 through HELP-6](DESIGN.md#contextual-help-in-the-private-preview) define the interaction. The reader checks a short [practice allowlist](../src/practice.ts) locally. No preview capability lookup is needed. The built-in sample stays local. The [demo provider](../server/demo.ts) supplies prepared answers only on the server.
 
-1. Look for an exact local result. Scope cache keys by book, passage, selection, text revision, language and prompt version.
-2. On a word miss send its sentence and selection. Return a lemma, simple German gloss, English fallback and verified spans. In “Er stieg in den Zug ein”, either verb part should resolve to einsteigen.
-3. For paragraph help send the paragraph and at most two preceding paragraphs. Start with one validated structured response for vocabulary, hints and translation. Reveal only the selected tab. Reuse matching entries for later word lookups.
-4. Offline, keep reading and show saved responses. Explain when fresh assistance requires a connection.
+The [Node function](../api/help.ts) uses Vercel’s [Web Standard fetch handler](https://vercel.com/docs/functions/runtimes/node-js). Both build and runtime check [system variables](https://vercel.com/docs/environment-variables/system-environment-variables) for `VERCEL=1`, `VERCEL_ENV=preview` and `VERCEL_GIT_COMMIT_REF=feat/mobile-reader`. Missing values, other branches and production disable the hosted demo. The local test server invokes this same handler for preview checks. The optional loopback demo uses a separate local mode and a text-free availability check.
 
-Measure response time, cost and meaning accuracy before adding dictionary infrastructure. Model choice, cache retention and the final renderer remain open.
+- One same-origin JSON POST to `/api/help` contains the exact practice paragraph and either a UTF-16 word range or null. The request excludes book identity, location, neighboring text and filename. No automatic retry, redirects or passage logging. Responses are private and uncached by HTTP.
+- The handler checks method, origin, explicit send header, mode, media type and a 1 KiB byte limit. Both sides reject unsupported examples. Strict input and answer schemas check the selected occurrence, cited surface forms and lengths. Model output must always be treated as untrusted text. Schema checks alone cannot prove linguistic accuracy.
+- The reader reuses validated results and pending requests per immutable passage, mode and exact occurrence in the current session. A verified separable verb can satisfy either part. Failures are evicted. Each new selection has its own view, so late results cannot update another sheet. No assistance history is persisted.
 
-### M3 implementation boundary
+### Live prerequisites
 
-The local Node server is the only live integration. A hosted endpoint remains deferred until authenticated access and spending limits are available. The browser checks the mode without sending text. Explicit requests contain one paragraph and either a UTF-16 selection range or null. The server maps exact word boundaries to numbered forms, calls the OpenAI Responses API with strict structured output, no tools, no automatic retries and storage disabled, then validates the result. Both sides check exact cited forms, bounds, selected occurrence, lengths and required fields. Schema checks cannot guarantee linguistic correctness.
+Neither HTTP entry point imports the [Responses adapter](../server/provider.ts). Its [Structured Outputs](https://platform.openai.com/docs/guides/structured-outputs) contract runs only with an injected test transport. Environment settings alone cannot turn on live requests.
 
-In-memory results and pending requests are scoped to the immutable passage object, provider mode and word occurrence or paragraph for the current reader session. A verified multi-part entry can satisfy either part. Failed requests can be retried. Closing the sheet leaves the request available for reuse without updating a different selection. No assistance text is logged or persisted. Offline assistance persistence is deferred.
+1. Review a separate private pilot design. Keep [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication) and verify an allowlisted identity and session in the function on each request. Deployment access, origin and consent headers grant no spending authority.
+2. Reserve a bounded cost before each call using durable, atomic per-user quotas, concurrency limits and a hard aggregate budget. Deny requests when identity or accounting is unavailable. Test denials, duplicate attempts and the cutoff with a fake provider.
+3. Obtain explicit approval for cost, model, data handling and a scoped server-only credential before provisioning anything. Require provider-specific disclosure and intentional consent for each send. Keep production off and check redacted logs, latency, meaning accuracy and device behavior before expanding access.

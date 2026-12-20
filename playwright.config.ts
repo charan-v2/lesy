@@ -16,7 +16,12 @@ export default defineConfig({
   webServer: {
     gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
     command: "npm run reader",
-    env: { LESY_MODE: "demo", VERCEL_ENV: preview ? "preview" : "" },
+    env: {
+      LESY_MODE: "demo",
+      VERCEL_ENV: preview ? "preview" : "",
+      VERCEL: preview ? "1" : "",
+      VERCEL_GIT_COMMIT_REF: preview ? "feat/mobile-reader" : "",
+    },
     url: "http://127.0.0.1:5173",
   },
 });

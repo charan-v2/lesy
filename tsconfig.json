@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "noEmit": true,
     "jsx": "react-jsx",
     "skipLibCheck": true,
@@ -13,6 +14,7 @@
   "include": [
     "src",
     "server",
+    "api",
     "tests",
     "playwright.config.ts",
     "vite.config.ts"

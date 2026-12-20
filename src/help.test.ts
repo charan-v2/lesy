@@ -1,5 +1,7 @@
 import { it, expect, vi } from "vitest";
-import { demo, mode, live } from "../server/provider";
+import { live } from "../server/provider";
+import { mode } from "../server/mode";
+import { demo } from "../server/demo";
 import { request, validate, target, type Query } from "./help";
 const train = "Er stieg in den Zug ein.";
 const price = "Der Preis stieg um ein Prozent.";
@@ -28,7 +30,7 @@ it("rejects extra metadata, partial words, missing translations and incorrect re
     expect(() => validate(word, { terms: [{ ...term, parts }] })).toThrow();
   }
 });
-it("defaults off, requires full opt-in and disables production", () => {
+it("HELP-6 · no live mode even with complete configuration", () => {
   expect(mode({})).toBe("off");
   expect(mode({ LESY_MODE: "live", LESY_MODEL: "model" })).toBe("off");
   const configured = {
@@ -36,7 +38,7 @@ it("defaults off, requires full opt-in and disables production", () => {
     LESY_MODEL: "model",
     OPENAI_API_KEY: "fixture",
   };
-  expect(mode(configured)).toBe("live");
+  expect(mode(configured)).toBe("off");
   expect(mode({ ...configured, NODE_ENV: "production" })).toBe("off");
 });
 

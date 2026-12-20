@@ -39,27 +39,17 @@ See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local r
 
 ## Contextual help for imports
 
-The default Vite app has no model connection. Stop Vite before running the local reader on the same port. Use Node 24 and open `http://127.0.0.1:5173` exactly. No account or key is needed for the demo.
+**Private preview** · On the protected `feat/mobile-reader` preview, use **Import EPUB** with [the original practice EPUB](public/sample.epub). Double-tap “stieg” in “Er stieg in den Zug ein.” Review the disclosure and tap **Send example to Lesy**. The prepared answer is “einsteigen” with an optional English gloss. Hold that paragraph, choose any tab and send once to see Vocabulary, two progressive Hints and Translation.
+
+The preview uses a deterministic server demo. No external model runs. Only the practice paragraph and selected word offsets (or null for paragraph help) are sent to this site after an explicit action. The demo recognizes selected terms in the train example, “Der Preis stieg um ein Prozent.” and “Die Bank stand vor der Bank.” Other text stays local. The built-in sample tile always uses handwritten notes without the help service.
+
+**Local demo** · Stop Vite first. Use Node 24 and open `http://127.0.0.1:5173` exactly. Follow the same import steps and tap **Show demo**. This loopback server checks availability locally before showing the action. Keep this port private.
 
 ```sh
 LESY_MODE=demo npm run reader
 ```
 
-Choose **Import EPUB** and select `public/sample.epub` through Files. Double-tap “stieg” or “ein” in “Er stieg in den Zug ein.” and tap **Show demo**. Hold that paragraph for Vocabulary, Hints and Translation. Demo answers are fixtures for this sentence and “Der Preis stieg um ein Prozent.” only. The built-in sample tile always opens the original M2 notes.
-
-For live use on a trusted single-user machine, supply `OPENAI_API_KEY` and `LESY_MODEL` to the server process through a private environment or secret manager. Choose an OpenAI Responses model supporting Structured Outputs. Never use a `VITE_` variable for credentials. Run `npm run build`, then `LESY_MODE=live node server/index.ts`. Missing configuration disables help. Each fresh request requires **Send paragraph to OpenAI** and may incur API charges. The selected paragraph (up to 3,000 UTF-16 units), its word forms and selected word index are the only reading data sent to OpenAI. No book identifier, filename, adjacent passage or reading position is included. A paragraph request fills all three tabs. Results may be inaccurate.
-
-The server serves only the build on loopback, checks Host, Origin and mode, and limits requests to two simultaneous and twelve per minute. Production and Vercel environments disable the provider. Do not forward this port or expose this server publicly. Hosted use requires authenticated access and per-user spending controls. No model key belongs in a browser, screenshot or log.
-
-## Private preview and live pilot requirements
-
-A build with the system variable `VERCEL_ENV=preview` uses only browser-local fixtures for imports. It never contacts the help endpoint. To check it, import `public/sample.epub` from Files and hold “Er stieg in den Zug ein.” The only other supported paragraph is “Der Preis stieg um ein Prozent.” Only the prepared terms within these sentences show word help. Other selections explain that live help is disabled. The built-in sample remains unchanged.
-
-A future private live pilot requires separate implementation and approval. Setting a key alone cannot enable it.
-
-1. Add a same-origin Node function for GET and POST at `/api/help`. Share the input, target and output validators and server-only Responses adapter. The local HTTP server is not a Vercel Function. Replace the unconditional preview fixture path with an explicit pilot gate and keep production disabled.
-2. Protect the preview with Vercel Authentication and require a verified, allowlisted user session in the function. Reject unauthenticated requests, wrong origins, unsupported methods, oversized inputs and missing opt-in. Disable caching and passage logging. Require durable per-user quotas, concurrency controls and a hard aggregate spend limit before provider calls.
-3. After cost approval, configure a dedicated project credential as a sensitive server-side `OPENAI_API_KEY`, a Structured Outputs model in `LESY_MODEL`, and an explicit pilot flag scoped to Preview and this branch only. Never expose credentials via client variables. Keep per-request disclosure and consent. Confirm denial paths and the spending cutoff with a fake provider before any live test.
+The default app and production builds have imported help disabled. Neither the preview function nor the loopback server can select a live provider. No account or key is needed to read. See [the server boundary and live prerequisites](docs/ARCHITECTURE.md#assistance).
 
 ## Checks
 
@@ -74,7 +64,7 @@ LESY_TEST_PREVIEW=1 npm run e2e
 
 Stop the dev server before Playwright starts its own. With an installed Chromium, skip the browser download and use `CHROMIUM_PATH=/usr/bin/chromium npm run e2e`.
 
-Playwright builds the app and starts the loopback server in demo mode. It simulates mobile Chromium. The SDK contract test uses a stub transport and makes no paid calls. Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
+Playwright builds the app and simulates mobile Chromium. The preview suite runs the same Vercel handler locally with simulated branch variables. It does not verify deployed routing or authentication. The SDK contract test uses a stub transport and makes no paid calls. Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
 
 ## Project notes
 
