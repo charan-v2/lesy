@@ -46,7 +46,7 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await page.getByRole("button", { name: /German sample/ }).tap();
   await expect(page.locator("footer small")).toHaveText(/^1 /);
 });
-test("swipes cancel holds and a last-line hold selects across pages", async ({
+test("TURN-1 · text swipes cancel holds and a last-line hold selects across pages", async ({
   page,
 }) => {
   await page.goto("/");
@@ -68,12 +68,29 @@ test("swipes cancel holds and a last-line hold selects across pages", async ({
     [300, 2],
     [90, 1],
   ]) {
-    await touch("touchStart", x);
-    await touch("touchMove", 390 - x);
+    const start = await page
+      .locator("article [data-start]")
+      .evaluateAll((nodes, x) => {
+        const target = nodes.find((node) => {
+          const r = node.getBoundingClientRect();
+          return (
+            Math.abs(r.x + r.width / 2 - x) < 40 &&
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) ===
+              node
+          );
+        })!;
+        const rect = target.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      }, x);
+    await touch("touchStart", start.x, start.y);
+    await touch("touchMove", 390 - x, start.y);
     await page.waitForTimeout(620);
     await expect(page.locator("dialog")).toBeHidden();
     await touch("touchEnd");
     await expect(indicator).toHaveText(new RegExp("^" + n + " /"));
+    const verb = page.locator("article").getByText("stieg", { exact: true });
+    if (n === 1) await expect(verb).toBeInViewport();
+    else await expect(verb).not.toBeInViewport();
   }
   const last = () =>
     page.locator("article [data-start]").evaluateAll((nodes) => {

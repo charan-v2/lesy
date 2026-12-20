@@ -1,21 +1,28 @@
-# Lesy post-build checklist
+# Lesy release gate
 
-This is a required manual review. No executable hook is installed.
+Required manual review. No executable hook or Spec Kit installation is needed.
 
-## Before editing
+## Before code
 
-- [ ] Turn the request and corrections into observable acceptance checks. The latest explicit requirement wins over earlier assumptions. Include a nearby regression risk.
-- [ ] Reproduce bugs through the user's entry point. Make a fixture or test fail before the fix and pass afterward. State any gap in reproduction.
+- [ ] Apply the latest explicit request. Write the affected Given / When / Then outcomes in [DESIGN.md](DESIGN.md) first. Keep the IDs stable. In the task or PR, record the smallest plan, non-goals, risk to adjacent behavior and data, and any unresolved decision.
+- [ ] Trace each changed ID to a test or manual check. Compare the contract, plan and tests for contradictions. Reproduce each bug from the user entry point with a failing regression before fixing it. Delay real dependencies deterministically for pending states. Record any gap in reproduction.
 
-## Check affected paths
+## Reader release matrix
 
-- [ ] **Reader** — Try short and long chapters, early and late pages. Swipe on text and blank space. Check one turn per swipe, selection gestures and keyboard access. Verify controls appear on the requested screen and disappear from their former location.
-- [ ] **Layout** — Compare rendered text and container bounds on narrow and short screens with enlarged text. Scroll Contents, jump, resize and reopen. Verify focus and saved position.
-- [ ] **Library** — Try existing imports first. Only require reimport when necessary and explain why. Via Import EPUB, vary book size, EPUB 2 NCX, EPUB 3 nav and missing links. In isolated storage, verify migration, reload, cancel, deletion and unaffected books.
-- [ ] Run applicable [repository checks](../README.md#checks). For docs alone, render Markdown and follow links.
+Run affected rows for a change and the full matrix before release. Record pass, failure or unverified with evidence for each environment. Use isolated storage and original or licensed fixtures.
+
+| Coverage | Evidence to collect |
+| --- | --- |
+| [OPEN-1–3](../tests/opening.spec.ts) · Files and Library | Empty shelf, canceled picker, cold import and slow open. Inspect the first visible frame for readable text **and** measured page position. A matching counter or mounted node alone cannot pass. |
+| OPEN-4–5 · Recovery | Invalid file, interrupted read or save, retry, back and cancellation followed by a late completion. Check focus, row count and saved word. |
+| [OPEN-6](../tests/legacy.preview.ts) · Persistence | New, existing and formerly Foliate imports. Compare the visible passage on warm reopen, reload and resize. Check matching reimport only for index changes. Cancel and confirm deletion independently. |
+| Navigation and layout | Small and large EPUB 2/3, broken and nested links, early and late jumps, printed and app Contents. Check text bounds, fresh chapter starts, current marker and focus at narrow widths, short heights and enlarged text. |
+| TURN-1 · [Text](../tests/mobile.spec.ts) and [blank space](../tests/contents.spec.ts) | Short and long pages. Swipe both directions on blank space and text. Verify buttons and keyboard, boundary states, tap, double-tap, hold, cancellation and the three companion tabs. Check controls on the requested screen and their absence from former locations. |
+| Device coverage | Record actual iPhone Safari Files, touch, native selection, edge navigation, zoom and VoiceOver separately from desktop WebKit and mobile Chromium emulation. Never infer device success from either. |
 
 ## Before handoff
 
-- [ ] Review the diff, branch and commit. Before calling a preview live, match its deployment to the exact SHA and smoke-test the journey at the intended URL. A push or green CI alone is insufficient.
-- [ ] Note **symptom → missed assumption → guardrail → evidence**. For example, clipped title → assumed visible text fits → assert bounds → failed before and passed after. Update tests or this checklist only for reusable lessons. Keep secrets, private details and copyrighted passages out. Use original or licensed fixtures.
-- [ ] Give one result with changes, checks and gaps. Separate emulation from physical iPhone Safari and VoiceOver testing. Complete repeatable QA yourself.
+- [ ] Run applicable [checks](../README.md#checks), inspect the diff, confirm branch and SHA. For docs, render Markdown and follow links. Match the protected deployment to the exact SHA and repeat the affected journey there before reporting it live. Record access blockers. A green build cannot verify the UI.
+- [ ] For each bug record symptom → missed assumption → reusable guardrail → evidence. Keep durable lessons in the contract or tests. Exclude personal details, copyrighted passages and secrets. Give one consolidated result with checks and gaps. Own repeatable QA.
+
+Adapted from [Spec Kit’s quickstart](https://github.github.com/spec-kit/quickstart.html), [cross-artifact consistency checks](https://github.com/github/spec-kit/blob/main/docs/reference/agentic-sdd.md) and [Playwright’s user-visible testing guidance](https://playwright.dev/docs/best-practices).

@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookError, type Book } from "./reader";
 import { add, read, removeImport, sample, shelf, type Item } from "./library";
+
+type Attempt = {
+  source: File | Item;
+  trigger: HTMLButtonElement;
+  controller: AbortController;
+  message?: string;
+};
 
 export function Home({
   open,
@@ -8,7 +15,15 @@ export function Home({
   open: (record: { item: Item; book: Book }) => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState<Attempt>();
+  const busy = !!attempt && !attempt.message;
+  const restore = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!attempt && restore.current) {
+      restore.current.focus();
+      restore.current = null;
+    }
+  }, [attempt]);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Item>();
   const [removing, setRemoving] = useState(false);
@@ -42,24 +57,34 @@ export function Home({
         setError("Local storage is unavailable. You can still try the sample.");
       });
   }, []);
-  async function choose(source: File | Item) {
-    setBusy(true);
+  function dismiss(current: Attempt) {
+    current.controller.abort();
+    restore.current = current.trigger;
+    setAttempt(undefined);
+  }
+  async function choose(source: File | Item, trigger: HTMLButtonElement) {
+    const controller = new AbortController();
+    const current = { source, trigger, controller };
+    const { signal } = controller;
+    setAttempt(current);
     setError("");
     try {
-      open(
+      const record =
         source instanceof File
-          ? await add(source)
-          : { item: source, book: await read(source) },
-      );
+          ? await add(source, signal)
+          : { item: source, book: await read(source) };
+      // A cancelled local read can settle after a different book has opened.
+      if (!signal.aborted) open(record);
     } catch (e) {
-      setError(
-        e instanceof BookError
+      if (signal.aborted) return;
+      const message = !(source instanceof File)
+        ? "Couldn’t open this book. Try again or return to the library."
+        : e instanceof BookError
           ? e.message
           : e instanceof DOMException
             ? "Could not save this book. Check available browser storage."
-            : "Could not read this book. Choose a valid reflowable EPUB.",
-      );
-      setBusy(false);
+            : "Could not read this book. Choose a valid reflowable EPUB.";
+      setAttempt({ ...current, message });
     }
   }
   return (
@@ -74,7 +99,7 @@ export function Home({
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void choose(file);
+            if (file) void choose(file, importButton.current!);
           }}
         />
         <button
@@ -87,7 +112,26 @@ export function Home({
       </header>
       <h1>Library</h1>
       {error && <aside role="alert">{error}</aside>}
-      {busy && <div role="status">Opening book…</div>}
+      {attempt && (
+        <div className="opening">
+          {attempt.message ? (
+            <>
+              <aside role="alert">{attempt.message}</aside>
+              <button onClick={() => choose(attempt.source, attempt.trigger)}>
+                Retry
+              </button>
+              <button onClick={() => dismiss(attempt)}>Back to library</button>
+            </>
+          ) : (
+            <>
+              <div role="status" aria-label="Opening book">
+                Opening book…
+              </div>
+              <button onClick={() => dismiss(attempt)}>Cancel</button>
+            </>
+          )}
+        </div>
+      )}
       {items.map((item) => {
         const builtIn = item.id === sample.id;
         return (
@@ -95,7 +139,7 @@ export function Home({
             <button
               className="volume"
               disabled={busy}
-              onClick={() => choose(item)}
+              onClick={(e) => choose(item, e.currentTarget)}
             >
               <span
                 aria-hidden="true"

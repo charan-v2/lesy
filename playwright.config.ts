@@ -3,7 +3,7 @@ const preview = process.env.LESY_TEST_PREVIEW === "1";
 export default defineConfig({
   testDir: "tests",
   testMatch: preview
-    ? /(?:\.preview|(contents|remove)\.spec)\.ts$/
+    ? /(?:\.preview|(contents|remove|opening)\.spec)\.ts$/
     : /\.spec\.ts$/,
   use: {
     baseURL: "http://127.0.0.1:5173",

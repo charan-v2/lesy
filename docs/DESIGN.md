@@ -18,7 +18,7 @@ Use a fixed bottom sheet for v0. Keep the underlying page still even when its la
 
 Paragraph tabs run horizontally in this order.
 
-- **Vocab** opens first. Show German explanations, English on request and Show more words.
+- **Vocabulary** opens first. Show German explanations, English on request and Show more words.
 - **Hints** provides a small clue, then another on request. For “Das Buch gefällt mir”, point out who experiences the feeling before giving away the sentence.
 - **Translation** shows the full paragraph in English on request.
 
@@ -28,14 +28,27 @@ Show loading and retry states inside the sheet. Allow immediate dismissal. Never
 
 | Starting point | Action | Result |
 | --- | --- | --- |
-| First launch | Choose Das letzte Licht | Open the sample with prepared reading notes. |
-| Library | Import EPUB → Files → choose a DRM-free book | Validate the file locally, save extracted text and open it. Cancellation leaves the shelf unchanged. Invalid files show an error without adding a book. |
 | Reader | Tap the contents icon | Open full-page Contents at the current section. Choose a row to jump and save its word, or dismiss to keep your place. |
 | Reader | Tap the centered title | Open word and paragraph help controls without leaving the page. |
 | Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
-| Library after reload | Choose Continue reading | Restore the page containing the saved word. Reimporting the same title and identical ordered passages refreshes the index in place. Different text with the same title stays separate. |
 | Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Local demo, sample and OpenAI answers have distinct labels. |
 | Sheet | Tap ×, tap outside or pull the handle down | Remove the highlight and restore focus without moving the page. |
+
+### Opening a book
+
+One built-in reader handles all books. Choosing Das letzte Licht opens the sample with prepared notes. Import EPUB opens Files and validates the selected DRM-free book locally. The Library remains visible while opening. The page and its controls appear together when the reader is ready.
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| OPEN-1 | No imports | Library becomes idle or Files is dismissed | The sample and Import EPUB are available. No phantom row appears. |
+| OPEN-2 | A file, sample or saved book | Opening takes time | Show a visible, named “Opening book” status with Cancel in Library. No page count or page controls appear. |
+| OPEN-3 | A valid book | Opening succeeds | The first visible reader frame shows readable text at the requested location with its measured current and total pages. A genuine one-page book can show 1 / 1. |
+| OPEN-4 | An invalid file or failed read or save | Opening fails | Explain the error and offer Retry and Back to library. Leave the shelf and saved position intact. Retry can succeed without a duplicate. |
+| OPEN-5 | An opening is pending | The reader cancels | Restore the originating control. Late success or failure cannot add a pending file, change books, steal focus or replace a later result. |
+| OPEN-6 | An existing book, including an experimental import | Continue reading now or after reload | Show the page containing the saved word without reimport or an engine choice. Refreshing the same title and ordered text retains that word and one row. Different text stays separate. |
+| TURN-1 | A readable page | Swipe across blank space or text, use an arrow button or press an arrow key | Move exactly one page in the requested direction within bounds. A swipe cancels selection and a hold never turns the page. |
+
+Opening has no simulated delay, placeholder count or second renderer.
 
 ### Reading references
 

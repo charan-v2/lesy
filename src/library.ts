@@ -48,30 +48,52 @@ function sameReadingOrder(a: Book, b: Book) {
   );
 }
 
-export async function add(file: File) {
-  const book = await openBook(file);
-  const tx = (await database()).transaction(["items", "books"], "readwrite");
-  const items = tx.objectStore("items");
-  const books = tx.objectStore("books");
-  const candidates = (await items.getAll())
-    .filter((item) => item.id !== sample.id && item.title === book.title)
-    .sort((a, b) => b.opened - a.opened);
-  for (const item of candidates) {
-    const stored = await books.get(item.id);
-    if (!stored || !sameReadingOrder(stored, book)) continue;
-    if ((stored.contents?.length ?? 0) > (book.contents?.length ?? 0))
-      book.contents = stored.contents;
-    await Promise.all([books.put(book, item.id), tx.done]);
-    return { book, item };
+export async function add(file: File, signal: AbortSignal) {
+  const book = await openBook(file, signal);
+  const db = await database();
+  signal.throwIfAborted();
+  const tx = db.transaction(["items", "books"], "readwrite");
+  // The write may still be waiting on another tab. Abort both stores together.
+  function cancel() {
+    try {
+      tx.abort();
+    } catch {
+      /* Already committed or aborted. */
+    }
   }
-  const item: Item = {
-    id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
-    title: book.title,
-    word: 0,
-    opened: Date.now(),
-  };
-  await Promise.all([items.put(item), books.put(book, item.id), tx.done]);
-  return { book, item };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const items = tx.objectStore("items");
+    const books = tx.objectStore("books");
+    const candidates = (await items.getAll())
+      .filter((item) => item.id !== sample.id && item.title === book.title)
+      .sort((a, b) => b.opened - a.opened);
+    for (const item of candidates) {
+      const stored = await books.get(item.id);
+      if (!stored || !sameReadingOrder(stored, book)) continue;
+      if ((stored.contents?.length ?? 0) > (book.contents?.length ?? 0))
+        book.contents = stored.contents;
+      await Promise.all([books.put(book, item.id), tx.done]);
+      return { book, item };
+    }
+    const item: Item = {
+      id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      title: book.title,
+      word: 0,
+      opened: Date.now(),
+    };
+    await items.put(item);
+    await books.put(book, item.id);
+    await tx.done;
+    return { book, item };
+  } catch (error) {
+    // A synchronous put failure does not abort preceding writes by itself.
+    cancel();
+    await tx.done.catch(() => {});
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
 }
 
 export async function read(item: Item) {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { splitFixture } from "./splitFixture";
 
-test("a saved experimental import reopens at the same word without a renderer choice or storage rewrite", async ({
+test("OPEN-6 · a saved experimental import reopens at the same word without a renderer choice or storage rewrite", async ({
   page,
 }) => {
   await page.goto("/");

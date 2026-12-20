@@ -413,7 +413,7 @@ test("25 chapters scroll without shrinking the title or moving the header", asyn
   await expect(page.locator("footer small")).toHaveText(position);
 });
 
-test("blank lower page turns exactly once in either direction and respects gesture cancellation", async ({
+test("TURN-1 · blank lower page turns exactly once in either direction and respects gesture cancellation", async ({
   page,
 }) => {
   await load(page, "breaks");
@@ -456,9 +456,15 @@ test("blank lower page turns exactly once in either direction and respects gestu
   await expect(indicator).toHaveText("2 / 3");
   await swipe(306, 76);
   await expect(indicator).toHaveText("3 / 3");
+  await expect(
+    page.locator("article").getByText("Hafen", { exact: true }),
+  ).toBeInViewport();
   await expect(next).toBeDisabled();
   await swipe(76, 306);
   await expect(indicator).toHaveText("2 / 3");
+  await expect(
+    page.locator("article").getByText("Stadtlicht", { exact: true }),
+  ).toBeInViewport();
   await swipe(76, 306);
   await expect(indicator).toHaveText("1 / 3");
   await expect(previous).toBeDisabled();

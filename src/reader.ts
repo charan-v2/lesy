@@ -236,13 +236,17 @@ function parse(xml: string) {
 
 export class BookError extends Error {}
 const limit = 20 * 1024 * 1024;
-export async function openBook(file: Blob): Promise<Book> {
+export async function openBook(
+  file: Blob,
+  signal?: AbortSignal,
+): Promise<Book> {
   if (file.size > limit)
     throw new BookError("Choose an EPUB file up to 20 MiB.");
-  const zip = new ZipReader(
-    new Uint8ArrayReader(new Uint8Array(await file.arrayBuffer())),
-    { useWebWorkers: false },
-  );
+  const bytes = await file.arrayBuffer();
+  signal?.throwIfAborted();
+  const zip = new ZipReader(new Uint8ArrayReader(new Uint8Array(bytes)), {
+    useWebWorkers: false,
+  });
   try {
     const entries = await zip.getEntries();
     if (
@@ -255,6 +259,7 @@ export async function openBook(file: Blob): Promise<Book> {
       );
     let remaining = limit;
     async function read(path: string) {
+      signal?.throwIfAborted();
       const entry = entries.find((e) => e.filename === path);
       if (!entry || entry.directory) throw Error();
       if (entry.uncompressedSize > remaining)
