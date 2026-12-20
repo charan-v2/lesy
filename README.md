@@ -4,6 +4,13 @@
 
 Lesy is a prototype mobile-first EPUB reader for learners of German.
 
+## Staging and release
+
+- `staging` is the development and QA branch. Keep `main` for reviewed releases. Test the latest staging build before opening or merging a release PR to `main`.
+- Use the stable, protected Vercel Git branch URL for routine testing. It updates to the latest successful staging deployment. Vercel still generates a separate URL for each commit; use that URL or the deployment dashboard only when verifying an exact build or isolating browser data. See [Vercel's URL guide](https://vercel.com/docs/deployments/generated-urls).
+- Browser-local EPUBs and progress belong to the exact site origin. Keep using the staging branch URL if you want the same test shelf across builds. Moving from an old preview URL to staging does not move its shelf.
+- Keep deployment protection enabled. Use repository-owned practice EPUBs for QA, never a user's private EPUB. Live AI, credentials and billing stay disabled until a separately approved staging pilot. No production changes are made by a staging push.
+
 ## Start reading
 
 Use Node 24 and npm.
