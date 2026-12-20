@@ -1,7 +1,7 @@
 import { target, tokens, type Query } from "../src/help.ts";
 import { supported, train as trainSentence, banks } from "../src/practice.ts";
 // Never generate answers for arbitrary prose.
-export function demo(q: Query) {
+export function fixtureAnswer(q: Query) {
   if (!supported(q)) return null;
   const train = q.paragraph === trainSentence;
   const words = tokens(q);

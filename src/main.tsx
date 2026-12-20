@@ -1,10 +1,10 @@
 import { chapterStarts } from "./navigation";
 import { printedContents, type PrintedLink } from "./printed";
 import { Contents, outline, atWord, wordIndex } from "./Contents";
-import { Imported } from "./Imported";
+import { SelectionHelp } from "./SelectionHelp";
 import { Home } from "./Home";
 import { mark, sample, type Item } from "./library";
-import { Companion } from "./Companion";
+
 import { createRoot } from "react-dom/client";
 import {
   memo,
@@ -605,8 +605,8 @@ function Reader({
               </svg>
             </button>
           </header>
-          {selection && !isSample && (
-            <Imported
+          {selection && (
+            <SelectionHelp
               key={[
                 selection.passage.spine,
                 selection.passage.paragraph,
@@ -615,16 +615,6 @@ function Reader({
                 selection.end,
               ].join(":")}
               selection={selection}
-            />
-          )}
-          {selection && isSample && (
-            <Companion
-              index={book.passages.indexOf(selection.passage)}
-              whole={selection.whole}
-              text={selection.passage.text.slice(
-                selection.start,
-                selection.end,
-              )}
             />
           )}
         </div>

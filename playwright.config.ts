@@ -6,7 +6,7 @@ export default defineConfig({
   testMatch: production
     ? /\.production\.ts$/
     : preview
-      ? /(?:\.preview|(contents|remove|opening)\.spec)\.ts$/
+      ? /(?:\.preview|(contents|remove|opening|help)\.spec)\.ts$/
       : /\.spec\.ts$/,
   use: {
     baseURL: "http://127.0.0.1:5173",
@@ -20,7 +20,6 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
     command: "npm run reader",
     env: {
-      LESY_MODE: "demo",
       VERCEL_ENV: production ? "production" : preview ? "preview" : "",
       VERCEL: production || preview ? "1" : "",
       VERCEL_GIT_COMMIT_REF: production || preview ? "staging" : "",

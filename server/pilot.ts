@@ -23,7 +23,7 @@ export async function pilot(
   if (!inWindow(env, req)) return fail(404);
   const config = settings.safeParse(env);
   if (!config.success || !db || !transport) return fail(503);
-  const q = await selection(req, "openrouter");
+  const q = await selection(req);
   if (q instanceof Response) return q;
   if (
     q.paragraph !== train ||

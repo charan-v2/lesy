@@ -25,7 +25,7 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await lights.nth(1).tap();
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
-  await expect(dialog).toContainText("Local demo");
+  await expect(dialog).toContainText("Live help isn’t enabled here");
   await expect(dialog.getByText("Vocab")).toHaveCount(0);
   await expect(dialog.locator(".excerpt")).toHaveText("Licht");
   await expect(lights.first()).not.toHaveClass(/selected/);
@@ -153,7 +153,7 @@ test("each word fits on exactly one page on a short screen", async ({
   );
 });
 
-test("sample reveals help on request and keeps the page still", async ({
+test("HELP-6 · sample reports unavailable help and keeps the page still", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -180,9 +180,8 @@ test("sample reveals help on request and keeps the page still", async ({
   ]) {
     await word.tap();
     await word.tap();
-    await expect(dialog.getByText("einsteigen", { exact: true })).toBeVisible();
-    await dialog.getByText("English").tap();
-    await expect(dialog).toContainText("to get on");
+    await expect(dialog).toContainText("Live help isn’t enabled here");
+    await expect(dialog.locator("h3")).toHaveCount(0);
     await capture("Word");
     await page.touchscreen.tap(100, 80);
     await expect(dialog).toBeHidden();
@@ -206,17 +205,13 @@ test("sample reveals help on request and keeps the page still", async ({
   );
   await capture("Vocab");
   const sheetTop = (await dialog.boundingBox())!.y;
-  await dialog.getByText("Show more words").tap();
-  await expect(dialog.getByText("in", { exact: true })).toBeVisible();
-  await dialog.getByText("Hints").tap();
-  await expect(dialog.getByText(/Infinitiv/)).toHaveCount(0);
-  await dialog.getByText("Another hint").tap();
-  await expect(dialog.getByText(/Infinitiv/)).toBeVisible();
-  await capture("Hints");
-  await dialog.getByText("Translation").tap();
-  await expect(dialog.getByText("He got on the train.")).toBeVisible();
-  await dialog.getByText("Original paragraph").tap();
-  await capture("Translation");
+  for (const tab of ["Hints", "Translation"]) {
+    await dialog.getByText(tab).tap();
+    await expect(dialog.getByRole("tabpanel")).toContainText(
+      "Live help isn’t enabled here",
+    );
+    await capture(tab);
+  }
   expect((await dialog.boundingBox())!.y).toBe(sheetTop);
   await dialog.getByRole("button", { name: "Close" }).tap();
   expect(await verb.boundingBox()).toEqual(pos);

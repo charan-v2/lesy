@@ -1,6 +1,6 @@
 import type { Answer } from "./help";
 import { useState, useId, type ReactNode } from "react";
-import { lookup, notes, type Entry } from "./sample";
+type Entry = [string, string, string];
 
 function Definition({ entry: [lemma, de, en] }: { entry: Entry }) {
   return (
@@ -16,14 +16,12 @@ function Definition({ entry: [lemma, de, en] }: { entry: Entry }) {
 }
 
 export function Companion({
-  index,
   answer,
   text,
   whole,
   initialTab = "Vocabulary",
 }: {
-  index: number;
-  answer?: Answer;
+  answer: Answer;
   text: string;
   whole: boolean;
   initialTab?: string;
@@ -31,32 +29,18 @@ export function Companion({
   const [tab, setTab] = useState(initialTab);
   const [more, expand] = useState(false);
   const [second, reveal] = useState(false);
-  const prepared = notes[index];
-  const terms: Entry[] = answer
-    ? answer.terms.map((t) => [t.lemma, t.german, t.english])
-    : prepared.terms.map((w) => lookup(index, w)!);
-  const note =
-    answer && "translation" in answer
-      ? {
-          hints: [answer.hint, answer.strongerHint],
-          translation: answer.translation,
-        }
-      : prepared;
-  const entry = answer ? terms[0] : lookup(index, text);
-  if (!note || !whole)
+  const terms: Entry[] = answer.terms.map((t) => [
+    t.lemma,
+    t.german,
+    t.english,
+  ]);
+  if (!whole || !("translation" in answer))
     return (
       <div className="content">
         <p lang="de" className="excerpt">
           {text}
         </p>
-        {entry ? (
-          <Definition entry={entry} />
-        ) : (
-          <div className="notice">
-            No note for this word yet. Hold the paragraph for hints and a
-            translation.
-          </div>
-        )}
+        <Definition entry={terms[0]} />
       </div>
     );
   return (
@@ -74,15 +58,15 @@ export function Companion({
         )}
         {tab === "Hints" && (
           <>
-            <p lang="de">{note.hints[0]}</p>
+            <p lang="de">{answer.hint}</p>
             {second ? (
-              <p lang="de">{note.hints[1]}</p>
+              <p lang="de">{answer.strongerHint}</p>
             ) : (
               <button onClick={() => reveal(true)}>Another hint</button>
             )}
           </>
         )}
-        {tab === "Translation" && <p>{note.translation}</p>}
+        {tab === "Translation" && <p>{answer.translation}</p>}
         <details className="original">
           <summary>Original paragraph</summary>
           <p lang="de">{text}</p>

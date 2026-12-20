@@ -1,4 +1,4 @@
-// Deployment context limits the demo's scope. It proves no user identity.
+// Deployment context limits access to staging. It proves no user identity.
 export function isPreview(env: NodeJS.ProcessEnv) {
   return (
     env.VERCEL === "1" &&
@@ -6,13 +6,6 @@ export function isPreview(env: NodeJS.ProcessEnv) {
     env.VERCEL_GIT_COMMIT_REF === "staging"
   );
 }
-export function mode(env: NodeJS.ProcessEnv) {
-  if (isPreview(env)) return "preview";
-  if (env.VERCEL || env.VERCEL_ENV || env.NODE_ENV === "production")
-    return "off";
-  return env.LESY_MODE === "demo" ? "demo" : "off";
-}
-
 // Only publish these explicitly public settings. The server checks the time,
 // branch and origin again on every request, independent of the browser.
 export function practiceConfig(env: NodeJS.ProcessEnv) {

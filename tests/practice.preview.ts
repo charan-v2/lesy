@@ -7,7 +7,7 @@ test("HELP-7 · open the practice import directly and resume it without duplicat
   page.on("filechooser", () => events.push("picker"));
   page.on("download", () => events.push("download"));
   page.on("request", (r) => {
-    if (/\/(sample.epub|api\/help)$/.test(r.url()))
+    if (r.url().endsWith("/sample.epub") || r.url().includes("/api/"))
       events.push(new URL(r.url()).pathname);
   });
   await page.goto("/");
@@ -19,11 +19,10 @@ test("HELP-7 · open the practice import directly and resume it without duplicat
   await expect(word).toBeInViewport();
   await word.tap();
   await word.tap();
-  const send = page.getByRole("button", { name: "Send example to Lesy" });
-  await expect(send).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Live help isn’t enabled here",
+  );
   expect(events).toEqual(["/sample.epub"]);
-  await send.tap();
-  await expect(page.getByRole("dialog").locator("h3")).toHaveText("einsteigen");
   await page.getByLabel("Close").tap();
   // Model a navigation that unloads the document before IndexedDB can
   // deliver the existence check and queue the new position write.
@@ -70,7 +69,7 @@ test("HELP-7 · open the practice import directly and resume it without duplicat
   await page.getByLabel("Lesy library").tap();
   await expect(page.getByText("Imported EPUB", { exact: true })).toHaveCount(1);
   await expect(page.getByText("German sample", { exact: true })).toBeVisible();
-  expect(events).toEqual(["/sample.epub", "/api/help", "/sample.epub"]);
+  expect(events).toEqual(["/sample.epub", "/sample.epub"]);
 });
 
 test("HELP-7 · interrupted practice fetch retries through the normal importer", async ({

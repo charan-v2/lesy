@@ -116,7 +116,6 @@ export function PracticePilot({
           OpenRouter · AI answer, may be inaccurate
         </small>
         <Companion
-          index={-1}
           text={text}
           whole={!q.selection}
           initialTab={tab}
@@ -132,10 +131,7 @@ export function PracticePilot({
           {step === "consent" ? "Getting help…" : "Checking access…"}
         </p>
       ) : step === "stopped" ? (
-        <p role="alert">
-          Pilot unavailable. No automatic retry. You can still use the free
-          demo.
-        </p>
+        <p role="alert">Live help is unavailable. No automatic retry.</p>
       ) : step === "consent" ? (
         <>
           <p lang="de">{q.paragraph}</p>
@@ -192,7 +188,7 @@ export function PracticePilot({
           </button>
         </form>
       )}
-      <button onClick={back}>Back to free demo</button>
+      <button onClick={back}>Back to selection</button>
     </div>
   );
 }

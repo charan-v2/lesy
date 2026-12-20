@@ -7,9 +7,8 @@ import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pilot } from "../server/pilot";
 import { reservations } from "../server/reservations";
-import { demo } from "../server/demo";
+import { fixtureAnswer } from "../tests/answers";
 import { train } from "./practice";
-import help from "../api/help";
 
 const account = crypto.randomUUID();
 const env = {
@@ -27,7 +26,7 @@ const env = {
 const word = { paragraph: train, selection: { start: 3, end: 8 } };
 const origin = "https://test-staging.vercel.app";
 function post(body: unknown = word, headers: Record<string, string> = {}) {
-  return new Request(origin + "/api/help", {
+  return new Request(origin + "/api/pilot", {
     method: "POST",
     headers: {
       origin,
@@ -83,14 +82,6 @@ async function state() {
   ).rows[0];
 }
 
-it("PILOT-1 · demo rejects pilot mode even during a test window", async () => {
-  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  try {
-    expect((await help.fetch(post())).status).toBe(403);
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
 it("PILOT-1 · deployment, config, consent, exact selection and input checks fail closed before auth", async () => {
   const network = vi.fn(async () => Response.error());
   for (const key of Object.keys(env)) {
@@ -190,7 +181,7 @@ it("PILOT-1 PILOT-2 PILOT-3 · verify session, commit first, then one bounded Op
     const q = { paragraph: train, selection };
     const req = post(q);
     const calls: string[] = [];
-    const answer = demo(q);
+    const answer = fixtureAnswer(q);
     const res = await pilot(req, env, db, async (url, init) => {
       calls.push(String(url));
       const h = new Headers(init?.headers);
@@ -248,10 +239,13 @@ it("PILOT-1 PILOT-2 PILOT-3 · verify session, commit first, then one bounded Op
 });
 it.each([
   () => Response.json({ message: "provider unavailable" }, { status: 429 }),
-  () => Response.json({ ...reply(demo(word)), status: "incomplete" }),
-  () => Response.json({ ...reply(demo(word)), model: "other" }),
+  () => Response.json({ ...reply(fixtureAnswer(word)), status: "incomplete" }),
+  () => Response.json({ ...reply(fixtureAnswer(word)), model: "other" }),
   () => Response.json(reply({ terms: [] })),
-  () => Response.json(reply({ terms: [demo(word)!.terms[0]], extra: "bad" })),
+  () =>
+    Response.json(
+      reply({ terms: [fixtureAnswer(word)!.terms[0]], extra: "bad" }),
+    ),
   () => Response.json(reply("x".repeat(33000))),
   () => {
     throw Error("timeout");
@@ -335,7 +329,7 @@ it("PILOT-5 · hosted request binds authentication and the SQL adapter before ca
   const transport = vi.fn(async (url: Parameters<typeof fetch>[0]) =>
     url === userURL
       ? Response.json({ id: account })
-      : Response.json(reply(demo(word))),
+      : Response.json(reply(fixtureAnswer(word))),
   );
   vi.stubGlobal("fetch", transport);
   fakePool.query.mockImplementation((sql, values) => db.query(sql, values));
@@ -349,7 +343,7 @@ it("PILOT-5 · hosted request binds authentication and the SQL adapter before ca
     const id = crypto.randomUUID();
     const first = await hosted.fetch(post(word, { "Idempotency-Key": id }));
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual(demo(word));
+    expect(await first.json()).toEqual(fixtureAnswer(word));
     expect(
       (await hosted.fetch(post(word, { "Idempotency-Key": id }))).status,
     ).toBe(429);

@@ -22,32 +22,32 @@ Paragraph tabs run horizontally in this order.
 - **Hints** provides a small clue, then another on request. For “Das Buch gefällt mir”, point out who experiences the feeling before giving away the sentence.
 - **Translation** shows the full paragraph in English on request.
 
-Show loading and retry states inside the sheet. Allow immediate dismissal. Never replace a newer selection with a late result.
+Show loading and failure states inside the sheet. Allow immediate dismissal. Never replace a newer selection with a late result.
 
 ### Contextual help in the private preview
 
-The first server exercise uses prepared German examples only. Keep the existing reading gestures, location and tabs. Live AI, accounts and persistent help history are outside this change.
+The reader never substitutes stored answers for live processing. Built-in practice uses the same help sheet without requiring an import. The server admits only fixed practice selections during an approved window.
 
 | ID | Given | When | Then |
 | --- | --- | --- | --- |
-| HELP-1 | A local import | Read, select, switch tabs or close | Nothing is sent to the help endpoint. For a supported selection, explain what would go to Lesy and that the demo uses no AI. An explicit send action is required for every new request. |
-| HELP-2 | A supported word | Send the example | Send only its paragraph and exact range. Show a labeled German definition and optional English gloss for that occurrence. Distinguish repeated words and separated verbs in context. |
-| HELP-3 | A supported paragraph | Choose any tab and send | One request supplies Vocabulary, two progressive language hints and a plain-English Translation. Keep the chosen tab. Switching tabs or reopening the same result sends nothing further. |
-| HELP-4 | A pending request | Switch tabs, dismiss or select again | Announce progress, permit closing and reuse the same pending request. Late results cannot replace newer selections, steal focus or change the page. |
-| HELP-5 | A network failure or invalid answer | The request finishes | Show no partial answer. Allow explicit Retry with the same disclosure. Access denial and unsupported passages explain unavailability without prompting another send. Keep all paragraph tabs. |
-| HELP-6 | An unsupported selection, the built-in story or a production deployment | Open help | Unsupported text stays on device. Keep prepared sample notes available and reading independent of the service. No live provider is reachable. |
-| HELP-7 | Protected staging Library | Choose **Try practice EPUB** | Open the bundled original via the importer, without a picker, download prompt or help submission. Repeating it resumes one matching import even if reload interrupts the last position write. Leave the handwritten sample separate. Use OPEN-2–5 for cancellation and recovery. Hide this action outside staging. |
+| HELP-1 | A sample or an imported book | Read, select, switch tabs or close | No automatic request. Highlight the exact word or paragraph and keep the page still. |
+| HELP-2 | An eligible word | Explicitly send after signing in | Display the validated answer for this exact occurrence with an optional English gloss. |
+| HELP-3 | An eligible paragraph | Explicitly send | One request supplies Vocabulary, two progressive Hints and Translation. Tab changes send nothing. |
+| HELP-4 | A pending request | Dismiss or change selection | Never display a stale answer over a new selection. |
+| HELP-5 | An invalid answer, network problem or denial | A request finishes | Stop with an unavailable message. No automatic retry or substitute answer. |
+| HELP-6 | The service is closed or the selection is unsupported | Open help | Explain unavailability. Keep paragraph tabs. No definitions, hints, translations or send button. |
+| HELP-7 | Protected staging Library | Choose **Try practice EPUB** | Open the bundled original via the importer, without a picker, download prompt or help submission. Repeating it resumes one matching import even if reload interrupts the last position write. Leave the built-in sample separate. Use OPEN-2–5 for cancellation and recovery. Hide this action outside staging. |
 
 ### One-person pilot safety contract
 
-The optional practice pilot is closed by default. Keep prepared answers separate. Only the original train example may qualify during a short, approved staging window. No other imported text qualifies.
+The optional practice pilot is closed by default. Only the original train example may qualify during a short, approved staging window. No other imported text qualifies.
 
 | ID | Given | When | Then |
 | --- | --- | --- | --- |
-| PILOT-1 | A proposed request | Deployment, verified account, consent, configuration or exact input is missing or invalid | Deny before spending or sending prose. Reading and the prepared demo keep working. |
+| PILOT-1 | A proposed request | Deployment, verified account, consent, configuration or exact input is missing or invalid | Deny before spending or sending prose. Reading keeps working. |
 | PILOT-2 | An approved pilot account | Multiple attempts race, repeat or exceed either limit | Reserve one request and its maximum cost atomically before sending. Permit one in flight. Reject duplicates, storage failures and overages. Never refund an uncertain outcome. |
 | PILOT-3 | A reserved, consented request | The server exercises the provider contract | Send only the selected paragraph with necessary word metadata through the restricted OpenRouter route. Validate bounded answers. Reject failures without retries, tools or weaker routing. |
-| PILOT-4 | The protected staging origin during an approved practice window | Choose the pilot for “stieg” or the whole train sentence | Sign in with an email code. Show the exact paragraph and selection, name OpenRouter and downstream OpenAI, and require **Send to OpenRouter** for each new attempt. Login, tab changes and dismissal send no text. Allow a return to free help. |
+| PILOT-4 | The protected staging origin during an approved practice window | Choose the pilot for “stieg” or the whole train sentence | Sign in with an email code. Show the exact paragraph and selection, name OpenRouter and downstream OpenAI, and require **Send to OpenRouter** for each new attempt. Login, tab changes and dismissal send no text. Allow a return to the selection. |
 | PILOT-5 | One consented send | Pending, successful, denied or failed | Show progress and a labeled validated answer for this occurrence only, or a safe stop message. No automatic retry. A closed sheet cannot take over another selection. Exclude production, other hosts, expired windows and all other passages. |
 
 ## Library and reading journeys
@@ -57,12 +57,12 @@ The optional practice pilot is closed by default. Keep prepared answers separate
 | Reader | Tap the contents icon | Open full-page Contents at the current section. Choose a row to jump and save its word, or dismiss to keep your place. |
 | Reader | Tap the centered title | Open word and paragraph help controls without leaving the page. |
 | Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
-| Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Prepared examples are clearly labeled. |
+| Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Only validated live responses appear. |
 | Sheet | Tap ×, tap outside or pull the handle down | Remove the highlight and restore focus without moving the page. |
 
 ### Opening a book
 
-One built-in reader handles all books. Choosing Das letzte Licht opens the sample with prepared notes. Import EPUB opens Files and validates the selected DRM-free book locally. The Library remains visible while opening. The page and its controls appear together when the reader is ready.
+One built-in reader handles all books. Choosing Das letzte Licht opens the practice story directly. Import EPUB opens Files and validates the selected DRM-free book locally. The Library remains visible while opening. The page and its controls appear together when the reader is ready.
 
 | ID | Given | When | Then |
 | --- | --- | --- | --- |

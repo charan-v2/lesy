@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { demo } from "../server/demo";
+import { fixtureAnswer } from "../tests/answers";
 import { train } from "../src/practice";
 
 // Isolated browser fixture. Neither the host nor any Auth or paid endpoint
@@ -81,13 +81,13 @@ test("PILOT-4 PILOT-5 · OTP, word and paragraph consent, validated result and d
         expect(req.headers()["x-lesy-consent"]).toBe("send-to-openrouter");
         sent.push(q);
         if (sent.length > 2) return route.fulfill({ status: 429 });
-        return route.fulfill({ json: demo(q) });
+        return route.fulfill({ json: fixtureAnswer(q) });
       }
       unexpected.push(url.href);
       return route.abort();
     });
     await page.goto(origin);
-    await page.getByText("Try practice EPUB").tap();
+    await page.getByText("German sample", { exact: true }).tap();
     const verb = page.locator("article").getByText("stieg", { exact: true });
     const dialog = page.getByRole("dialog");
     const launch = dialog.getByText("OpenRouter pilot", { exact: true });
@@ -132,8 +132,8 @@ test("PILOT-4 PILOT-5 · OTP, word and paragraph consent, validated result and d
     await launch.tap();
     await send.tap();
     await expect(dialog.getByRole("alert")).toContainText("No automatic retry");
-    await dialog.getByText("Back to free demo").tap();
-    await expect(dialog.getByText("Send example to Lesy")).toBeVisible();
+    await dialog.getByText("Back to selection").tap();
+    await expect(launch).toBeVisible();
     expect(sent).toHaveLength(3);
     expect(unexpected).toEqual([]);
     expect(

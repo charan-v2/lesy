@@ -22,19 +22,14 @@ export async function boundedJson(message: Request | Response, limit: number) {
 
 // A disclosure and deliberate action are required in the client.
 // The header distinguishes the action, but provides no authentication.
-export async function selection(
-  req: Request,
-  mode: "demo" | "preview" | "openrouter",
-) {
+export async function selection(req: Request) {
   if (req.method !== "POST") return fail(405);
   const url = new URL(req.url);
-  const consent =
-    mode === "openrouter" ? "send-to-openrouter" : "send-selection";
   if (
     url.search ||
     req.headers.get("origin") !== url.origin ||
-    req.headers.get("x-lesy-mode") !== mode ||
-    req.headers.get("x-lesy-consent") !== consent
+    req.headers.get("x-lesy-mode") !== "openrouter" ||
+    req.headers.get("x-lesy-consent") !== "send-to-openrouter"
   )
     return fail(403);
   if (

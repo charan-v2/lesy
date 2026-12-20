@@ -123,7 +123,7 @@ export function Home({
         </button>
       </header>
       <h1>Library</h1>
-      {import.meta.env.LESY_HELP === "preview" && (
+      {import.meta.env.LESY_STAGING && (
         <button
           className="practice"
           disabled={busy}
