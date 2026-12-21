@@ -1,11 +1,6 @@
-import { useState } from "react";
-import { train } from "./practice";
-import { PracticePilot } from "./PracticePilot";
-import { ParagraphTabs } from "./Companion";
+import { useState, useId, type ReactNode } from "react";
 import type { Passage } from "./reader";
-import type { practiceConfig } from "../server/mode";
 
-const config: ReturnType<typeof practiceConfig> = import.meta.env.LESY_PILOT;
 export function SelectionHelp({
   selection,
 }: {
@@ -13,32 +8,7 @@ export function SelectionHelp({
 }) {
   const { passage, whole, start, end } = selection;
   const [tab, setTab] = useState("Vocabulary");
-  const [pilot, showPilot] = useState(false);
-  const enabled =
-    config &&
-    location.origin === config.origin &&
-    Date.now() >= config.start &&
-    Date.now() < config.end;
-  const eligible =
-    enabled && passage.text === train && (whole || (start === 3 && end === 8));
-  if (pilot && eligible && config)
-    return (
-      <PracticePilot
-        config={config}
-        q={{ paragraph: train, selection: whole ? null : { start: 3, end: 8 } }}
-        tab={tab}
-        back={() => showPilot(false)}
-      />
-    );
-  const status = eligible ? (
-    <button onClick={() => showPilot(true)}>OpenRouter pilot</button>
-  ) : (
-    <div className="notice">
-      {enabled
-        ? "Live help is unavailable for this selection."
-        : "Live help isn’t enabled here."}
-    </div>
-  );
+  const status = <div className="notice">Live help isn’t enabled here.</div>;
   return whole ? (
     <ParagraphTabs tab={tab} setTab={setTab}>
       {status}
@@ -54,5 +24,63 @@ export function SelectionHelp({
       </p>
       {status}
     </div>
+  );
+}
+
+const labels = ["Vocabulary", "Hints", "Translation"];
+function ParagraphTabs({
+  tab,
+  setTab,
+  children,
+}: {
+  tab: string;
+  setTab: (name: string) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <>
+      <div className="tabs" role="tablist" aria-label="Paragraph help">
+        {labels.map((name, i) => (
+          <button
+            key={name}
+            id={id + name}
+            role="tab"
+            aria-selected={name === tab}
+            tabIndex={name === tab ? 0 : -1}
+            aria-controls={id}
+            onClick={() => setTab(name)}
+            onKeyDown={(e) => {
+              const next =
+                e.key === "ArrowRight"
+                  ? (i + 1) % labels.length
+                  : e.key === "ArrowLeft"
+                    ? (i + labels.length - 1) % labels.length
+                    : e.key === "Home"
+                      ? 0
+                      : e.key === "End"
+                        ? labels.length - 1
+                        : null;
+              if (next === null) return;
+              e.preventDefault();
+              setTab(labels[next]);
+              document.getElementById(id + labels[next])?.focus();
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div
+        className="content"
+        role="tabpanel"
+        tabIndex={0}
+        aria-labelledby={id + tab}
+        id={id}
+        key={tab}
+      >
+        {children}
+      </div>
+    </>
   );
 }

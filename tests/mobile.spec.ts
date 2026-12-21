@@ -11,7 +11,9 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   });
   await expect(page.getByRole("alert")).toBeVisible();
   const requests: string[] = [];
-  page.on("request", (request) => requests.push(request.method()));
+  page.on("request", (request) =>
+    requests.push(request.method() + " " + request.url()),
+  );
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import EPUB" }).tap();
   await (await chooser).setFiles("public/sample.epub");
@@ -19,7 +21,7 @@ test("picker recovers from invalid files and identifies the second occurrence", 
     .locator("article [data-start]")
     .getByText("Licht", { exact: true });
   await lights.first().tap();
-  expect(requests).toEqual([]);
+  expect(requests).toEqual(["GET " + new URL("/sample.epub", page.url()).href]);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
@@ -37,14 +39,14 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("footer small")).toHaveText(/^2 /);
   await page.getByLabel("Lesy library").tap();
-  const imported = page.getByRole("button", { name: /Imported EPUB/ });
-  await expect(imported).toContainText("Continue reading");
+  const builtin = page.getByRole("button", { name: /Das letzte Licht/ });
+  await expect(builtin).toContainText("%");
+  await expect(
+    page.getByRole("region", { name: "Imported books" }).locator(".volume"),
+  ).toHaveCount(0);
   await page.reload();
-  await imported.tap();
+  await builtin.tap();
   await expect(page.locator("footer small")).toHaveText(/^2 /);
-  await page.reload();
-  await page.getByRole("button", { name: /German sample/ }).tap();
-  await expect(page.locator("footer small")).toHaveText(/^1 /);
 });
 test("TURN-1 · text swipes cancel holds and a last-line hold selects across pages", async ({
   page,
@@ -214,15 +216,22 @@ test("HELP-6 · sample reports unavailable help and keeps the page still", async
   }
   expect((await dialog.boundingBox())!.y).toBe(sheetTop);
   await dialog.getByRole("button", { name: "Close" }).tap();
+  await expect(page.locator("article")).toBeFocused();
   expect(await verb.boundingBox()).toEqual(pos);
-  await page.getByRole("button", { name: "Reading controls" }).tap();
-  await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
+  await page.getByLabel("Next page").focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Paragraph help" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(dialog.getByText("Vocab")).toHaveAttribute(
     "aria-selected",
     "true",
   );
 });
-test("library launch and sample resume after reflow", async ({ page }) => {
+test("LIB-2 LIB-4 · library launch and sample resume after reflow", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
@@ -243,22 +252,25 @@ test("library launch and sample resume after reflow", async ({ page }) => {
   expect(word).toBeGreaterThan(0);
   await page.getByLabel("Lesy library").tap();
   await expect(
-    page.getByText("Continue reading", { exact: false }),
-  ).toBeVisible();
+    page.getByRole("button", { name: /Das letzte Licht/ }),
+  ).toContainText(/[1-9]\d?%/);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
   await page.getByText("Das letzte Licht").tap();
   await expect(page.locator("article [data-start]").nth(word)).toBeInViewport();
 });
 
-test("reader controls select the exact visible occurrence only on confirmation", async ({
+test("HELP-4 · reader controls select the exact visible occurrence only on confirmation", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
   await page.getByText("Das letzte Licht").tap();
-  const controls = page.getByRole("button", { name: "Reading controls" });
-  await controls.press("Enter");
+  await page.getByLabel("Next page").focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Paragraph help" }),
+  ).toBeFocused();
   const words = page.getByRole("combobox", { name: "Word on this page" });
   await expect(words).toBeVisible();
   const choices = words.getByRole("option", { name: /\. Licht$/ });
@@ -273,7 +285,7 @@ test("reader controls select the exact visible occurrence only on confirmation",
   await page.keyboard.press("Escape");
   await expect(page.locator("article")).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await controls.tap();
+  await words.focus();
   await expect(words.getByRole("option").first()).not.toHaveText("1. Am");
   await expect(page.locator("footer small")).toHaveText(/^2 /);
 });

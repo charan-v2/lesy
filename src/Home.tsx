@@ -11,11 +11,8 @@ import {
   type Item,
 } from "./library";
 
-import { Examples } from "./Examples";
-import type { friendsConfig } from "../server/mode";
-const friends: ReturnType<typeof friendsConfig> = import.meta.env.LESY_FRIENDS;
 type Attempt = {
-  source: File | Item | "practice";
+  source: File | Item;
   trigger: HTMLButtonElement;
   controller: AbortController;
   message?: string;
@@ -26,15 +23,6 @@ export function Home({
 }: {
   open: (record: { item: Item; book: Book }) => void;
 }) {
-  const [examples, showExamples] = useState(false);
-  const shortcut = useRef<HTMLButtonElement>(null);
-  const returnFromExamples = useRef(false);
-  useLayoutEffect(() => {
-    if (!examples && returnFromExamples.current) {
-      shortcut.current?.focus();
-      returnFromExamples.current = false;
-    }
-  }, [examples]);
   const [items, setItems] = useState<Item[]>([]);
   const [attempt, setAttempt] = useState<Attempt>();
   const busy = !!attempt && !attempt.message;
@@ -92,22 +80,10 @@ export function Home({
     setAttempt(current);
     setError("");
     try {
-      let input = source;
-      if (input === "practice") {
-        const response = await fetch("/sample.epub", {
-          signal,
-          mode: "same-origin",
-          redirect: "error",
-        });
-        if (!response.ok) throw Error();
-        input = new File([await response.blob()], "sample.epub", {
-          type: "application/epub+zip",
-        });
-      }
       const record =
-        input instanceof File
-          ? await add(input, signal)
-          : { item: input, book: await read(input) };
+        source instanceof File
+          ? await add(source, signal)
+          : { item: source, book: await read(source) };
       // A cancelled local read can settle after a different book has opened.
       if (!signal.aborted) open(record);
     } catch (e) {
@@ -122,78 +98,98 @@ export function Home({
       setAttempt({ ...current, message });
     }
   }
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!friends || location.origin !== friends.origin) return;
-    if (now >= friends.end) {
-      showExamples(false);
-      return;
-    }
-    const next = now < friends.start ? friends.start : friends.end;
-    const timer = window.setTimeout(
-      () => setNow(Date.now()),
-      Math.min(next - Date.now(), 86400000),
-    );
-    return () => clearTimeout(timer);
-  }, [now]);
-  const active =
-    friends &&
-    location.origin === friends.origin &&
-    now >= friends.start &&
-    now < friends.end;
-  if (examples && active && friends)
+  function volume(item: Item) {
+    const builtIn = isBuiltIn(item.id);
+    const classic = item.id === grimm.id;
     return (
-      <Examples
-        config={friends}
-        leave={() => {
-          returnFromExamples.current = true;
-          showExamples(false);
-        }}
-      />
+      <div className="shelf-row" key={item.id}>
+        <button
+          className="volume"
+          disabled={busy}
+          onClick={(e) => choose(item, e.currentTarget)}
+        >
+          <span
+            aria-hidden="true"
+            className={"cover " + (classic ? "grimm" : builtIn ? "light" : "")}
+          >
+            {classic ? (
+              <span>1857</span>
+            ) : builtIn ? (
+              ""
+            ) : (
+              Array.from(item.title)[0]
+            )}
+          </span>
+          <span>
+            {builtIn && <small>{classic ? "Brüder Grimm" : "Lesy"}</small>}
+            <strong>{item.title}</strong>
+            <span className="progress">{item.percent ?? 0}%</span>
+          </span>
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m9 5 7 7-7 7" />
+          </svg>
+        </button>
+        {!builtIn && (
+          <button
+            className="remove-import"
+            aria-label={"Remove " + item.title}
+            aria-haspopup="dialog"
+            disabled={busy}
+            onClick={() => {
+              setRemoveError(false);
+              setPending(item);
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7" />
+            </svg>
+          </button>
+        )}
+      </div>
     );
+  }
+
+  const imports = items.filter((item) => !isBuiltIn(item.id));
   return (
     <main className="library">
       <header>
         <strong>Lesy</strong>
-        <input
-          hidden
-          ref={picker}
-          type="file"
-          accept=".epub,application/epub+zip"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void choose(file, importButton.current!);
-          }}
-        />
-        <button
-          ref={importButton}
-          disabled={busy}
-          onClick={() => picker.current?.click()}
-        >
-          <span aria-hidden="true">＋ </span>Import EPUB
+        <button disabled aria-label="User">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="23"
+            height="23"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+          >
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21a8 7 0 0 1 16 0" />
+          </svg>
         </button>
       </header>
       <h1>Library</h1>
-      {active && (
-        <button
-          className="practice beta"
-          ref={shortcut}
-          disabled={busy}
-          onClick={() => showExamples(true)}
-        >
-          Try AI examples
-        </button>
-      )}
-      {import.meta.env.LESY_STAGING && !active && (
-        <button
-          className="practice"
-          disabled={busy}
-          onClick={(e) => choose("practice", e.currentTarget)}
-        >
-          Try practice EPUB
-        </button>
-      )}
       {error && <aside role="alert">{error}</aside>}
       {attempt && (
         <div className="opening">
@@ -215,73 +211,50 @@ export function Home({
           )}
         </div>
       )}
-      {items.map((item) => {
-        const builtIn = isBuiltIn(item.id);
-        const classic = item.id === grimm.id;
-        return (
-          <div className="shelf-row" key={item.id}>
-            <button
-              className="volume"
-              disabled={busy}
-              onClick={(e) => choose(item, e.currentTarget)}
+      <section aria-labelledby="samples">
+        <h2 id="samples">Samples</h2>
+        {items.filter((item) => isBuiltIn(item.id)).map(volume)}
+      </section>
+      <section aria-labelledby="imports">
+        <div className="section-heading">
+          <h2 id="imports">Imported books</h2>
+          <input
+            hidden
+            ref={picker}
+            type="file"
+            accept=".epub,application/epub+zip"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void choose(file, importButton.current!);
+            }}
+          />
+          <button
+            aria-label="Import EPUB"
+            title="Import EPUB"
+            ref={importButton}
+            disabled={busy}
+            onClick={() => picker.current?.click()}
+          >
+            <svg
+              aria-hidden="true"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
             >
-              <span
-                aria-hidden="true"
-                className={
-                  "cover " + (classic ? "grimm" : builtIn ? "light" : "")
-                }
-              >
-                {classic ? (
-                  <span>1857</span>
-                ) : builtIn ? (
-                  ""
-                ) : (
-                  Array.from(item.title)[0]
-                )}
-              </span>
-              <span>
-                <small>
-                  {classic
-                    ? "Brüder Grimm"
-                    : builtIn
-                      ? "German sample"
-                      : "Imported EPUB"}
-                </small>
-                <strong>{item.title}</strong>
-                <span className="action">
-                  {item.opened ? "Continue reading" : "Start reading"} →
-                </span>
-              </span>
-            </button>
-            {!builtIn && (
-              <button
-                className="remove-import"
-                aria-label={"Remove " + item.title}
-                aria-haspopup="dialog"
-                disabled={busy}
-                onClick={() => {
-                  setRemoveError(false);
-                  setPending(item);
-                }}
-              >
-                <svg
-                  aria-hidden="true"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7" />
-                </svg>
-              </button>
-            )}
-          </div>
-        );
-      })}
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+          </button>
+        </div>
+        {imports.map(volume)}
+        {items.length > 0 && imports.length === 0 && (
+          <p className="empty">No imported books yet.</p>
+        )}
+      </section>
       <dialog
         ref={confirmation}
         className="remove-sheet"
@@ -319,10 +292,6 @@ export function Home({
           </div>
         </div>
       </dialog>
-      <p className="privacy">
-        Import a DRM-free EPUB from Files. Books and reading positions stay in
-        this browser.
-      </p>
     </main>
   );
 }

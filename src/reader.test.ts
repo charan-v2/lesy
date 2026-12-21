@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { it, expect } from "vitest";
 import { openBook, words } from "./reader";
-import { supported } from "./practice";
 import { ZipWriter, BlobWriter, TextReader } from "@zip.js/zip.js";
 it("follows the spine and preserves exact inline ranges", async () => {
   const { passages } = await openBook(
@@ -48,13 +47,9 @@ it("discards active markup and joins words across inline boundaries", async () =
   expect(book.passages.map((p) => p.text)).toEqual(["Grüße aus Berlin"]);
 });
 
-it("BOOK-2 · the historical sample contains no eligible practice passage", async () => {
+it("BOOK-2 · the historical sample has a linked index", async () => {
   const book = await openBook(new Blob([readFileSync("public/grimm.epub")]));
   expect(book.title).toBe("Zwei Märchen");
   expect(book.contents).toHaveLength(3);
-  expect(
-    book.passages.some(({ text }) =>
-      supported({ paragraph: text, selection: null }),
-    ),
-  ).toBe(false);
+  expect(Object.keys(book.printed!.links)).toHaveLength(3);
 });

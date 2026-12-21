@@ -131,18 +131,22 @@ footer svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.reading-controls {
+/* Keep intentional keyboard selection available without a title action. */
+.selection-controls {
   position: fixed;
-  inset: calc(64px + env(safe-area-inset-top)) auto auto 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  width: min(92vw, 22rem);
-  padding: 10px;
-  border: 1px solid #d6dacd;
-  border-radius: 22px;
-  background: #fffdf7;
-  color: inherit;
-  box-shadow: 0 6px 20px #22382c20;
+  inset: auto 0 max(4px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: min(100%, 36rem);
+  margin: auto;
+  padding: 6px 12px;
+  background: #faf7ee;
+  z-index: 2;
+}
+.selection-controls:not(:focus-within) {
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 .word-choice {
   display: flex;
@@ -158,15 +162,6 @@ footer svg {
   border: 1px solid #c6d1c8;
   border-radius: 12px;
   padding: 0 8px;
-}
-.reading-controls:popover-open {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px;
-}
-.reading-controls > button {
-  width: 100%;
 }
 dialog {
   position: fixed;
@@ -248,21 +243,6 @@ dialog::backdrop {
   margin: 0 0 12px;
   font-size: 24px;
 }
-.definition {
-  padding: 16px 0 8px;
-  border-top: 1px solid #dfe4da;
-  font-size: 16px;
-  line-height: 1.45;
-}
-.content .definition:first-child {
-  border: 0;
-}
-.definition h3 {
-  font:
-    bold 23px Georgia,
-    serif;
-  margin: 0 0 5px;
-}
 summary {
   cursor: pointer;
   color: #21634e;
@@ -286,9 +266,6 @@ summary {
   .handle {
     padding: 8px;
   }
-  .definition {
-    padding: 8px 0;
-  }
 }
 .paragraph-sheet[open] > div {
   height: min(520px, 62dvh);
@@ -306,19 +283,55 @@ dialog summary:active {
 .library {
   overflow: auto;
   display: block;
+  padding-block: env(safe-area-inset-top) max(32px, env(safe-area-inset-bottom));
 }
 .library header {
   border-bottom: 1px solid #d8ddd2;
-  padding: 16px 0;
+  padding: 12px 0;
+}
+.library header button,
+.section-heading button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+}
+.library header button {
+  cursor: not-allowed;
+  color: #304d42;
+  background: #dce1d8;
+  opacity: 0.58;
 }
 .library h1 {
-  font-size: 44px;
+  font-size: clamp(36px, 9vw, 46px);
   font-weight: 500;
-  letter-spacing: -1.8px;
-  margin: 38px 0 24px;
+  letter-spacing: -1.5px;
+  margin: clamp(18px, 4vh, 34px) 0 20px;
 }
-.practice {
-  margin-bottom: 20px;
+.library section h2 {
+  margin: 0;
+  font: 600 17px/1.4 system-ui;
+  letter-spacing: -0.35px;
+}
+.library section + section {
+  margin-top: 16px;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.section-heading button {
+  background: #215947;
+  color: white;
+  flex: none;
+}
+.empty {
+  font: 15px/1.5 system-ui;
+  color: #596a61;
+  margin: 12px 0 0;
 }
 .opening {
   position: sticky;
@@ -340,16 +353,17 @@ dialog summary:active {
 .shelf-row {
   display: flex;
   align-items: center;
-  border-top: 1px solid #d8ddd2;
+  border-bottom: 1px solid #d8ddd2;
 }
 .volume {
   display: grid;
-  grid-template-columns: clamp(84px, 27vw, 116px) 1fr;
+  grid-template-columns: clamp(62px, 19vw, 86px) minmax(0, 1fr) 18px;
+  min-width: 0;
   align-items: center;
-  gap: 22px;
+  gap: clamp(12px, 4vw, 22px);
   text-align: left;
   width: 100%;
-  padding: 20px 0;
+  padding: 15px 0;
   background: none;
   border-radius: 0;
 }
@@ -374,7 +388,7 @@ dialog summary:active {
   background: #244d43;
   outline: 3px double #d3b979;
   outline-offset: -8px;
-  font-size: 21px;
+  font-size: clamp(16px, 4.5vw, 20px);
   color: #f5dda8;
   letter-spacing: 0.07em;
 }
@@ -384,10 +398,10 @@ dialog summary:active {
 }
 .volume strong {
   display: block;
-  font-size: clamp(22px, 6vw, 28px);
+  font-size: clamp(20px, 5.6vw, 26px);
   line-height: 1.15;
   letter-spacing: -0.5px;
-  margin: 8px 0 16px;
+  margin: 4px 0 8px;
   overflow-wrap: anywhere;
 }
 .volume small {
@@ -396,15 +410,14 @@ dialog summary:active {
   color: #647366;
   text-transform: uppercase;
 }
-.action {
-  color: #1f6b53;
+.progress {
+  color: #52665b;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
-.privacy {
-  border-top: 1px solid #d8ddd2;
-  color: #56665d;
-  margin: 0;
-  padding: 20px 0;
-  font: 14px/1.55 system-ui;
+.volume svg {
+  color: #52665b;
 }
 .reader-head {
   padding-top: calc(10px + env(safe-area-inset-top));
@@ -451,15 +464,6 @@ article .selected .prose {
   background: #f6d58e;
   border-radius: 3px;
   box-shadow: 0 0 0 2px #f6d58e;
-}
-.source {
-  display: block;
-  margin: 0 0 12px;
-  color: #506759;
-}
-.content [role="alert"] {
-  padding: 8px 0;
-  color: #873321;
 }
 .reader-head .toc-button {
   justify-self: end;
@@ -595,43 +599,4 @@ dialog.contents-page {
 .remove-actions button:last-child {
   background: #a13429;
   color: white;
-}
-.content form input {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  margin: 4px 0 12px;
-  padding: 8px;
-  font: 16px system-ui;
-  color: inherit;
-  border: 1px solid #bac4b9;
-  border-radius: 12px;
-}
-.beta {
-  background: #215947;
-  color: white;
-}
-.examples section {
-  padding: 20px 0;
-  border-top: 1px solid #d8ddd2;
-}
-.examples section p {
-  font-size: 23px;
-  line-height: 1.9;
-  margin: 0 0 12px;
-}
-.examples section p button {
-  font: inherit;
-  background: none;
-  padding: 0;
-  color: #18533d;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-.examples dialog mark {
-  color: inherit;
-  background: #ffe49b;
-}
-.examples .content > button {
-  margin: 4px 6px 4px 0;
 }

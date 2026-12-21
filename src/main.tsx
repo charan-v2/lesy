@@ -3,7 +3,7 @@ import { printedContents, type PrintedLink } from "./printed";
 import { Contents, outline, atWord, wordIndex } from "./Contents";
 import { SelectionHelp } from "./SelectionHelp";
 import { Home } from "./Home";
-import { mark, isBuiltIn, type Item } from "./library";
+import { mark, isBuiltIn, progress, type Item } from "./library";
 
 import { createRoot } from "react-dom/client";
 import {
@@ -128,7 +128,8 @@ function Reader({
   const isSample = isBuiltIn(item.id);
   const anchor = useRef(item.word);
   const [failed, setFailed] = useState(false);
-  function save(word: number) {
+  const wordNodes = useRef<NodeListOf<HTMLElement>>(null);
+  function save(word: number, last: boolean) {
     anchor.current = word;
     const location = atWord(rows.current, word);
     const row = location.rows[location.current];
@@ -139,7 +140,9 @@ function Reader({
         ? row.label
         : undefined,
     );
-    mark(item, word).catch(() => setFailed(true));
+    mark(item, word, progress(word, wordNodes.current!.length, last)).catch(
+      () => setFailed(true),
+    );
   }
   const frame = useRef<HTMLDivElement>(null),
     flow = useRef<HTMLElement>(null),
@@ -168,7 +171,6 @@ function Reader({
   const stride = useRef(0);
   const gap = 16;
   function showPage(destination: number) {
-    controls.current?.hidePopover?.();
     flow.current!.style.transform =
       "translateX(" + -destination * stride.current + "px)";
     const bounds = frame.current!.getBoundingClientRect();
@@ -183,28 +185,27 @@ function Reader({
   function position(word: number) {
     const root = flow.current!;
     const width = Math.floor(frame.current!.getBoundingClientRect().width);
-    if (!width) return;
+    if (!width) return false;
     root.style.width = width + "px";
     stride.current = width + gap;
     const pages = Math.max(
       1,
       Math.round((root.scrollWidth + gap) / stride.current),
     );
-    const target = root.querySelectorAll<HTMLElement>("[data-start]")[word];
+    const target = wordNodes.current![word];
     const offset = target
       ? target.getBoundingClientRect().left - root.getBoundingClientRect().left
       : 0;
     setCount(pages);
-    showPage(
-      Math.max(
-        0,
-        Math.min(Math.floor((offset + 0.5) / stride.current), pages - 1),
-      ),
+    const destination = Math.max(
+      0,
+      Math.min(Math.floor((offset + 0.5) / stride.current), pages - 1),
     );
+    showPage(destination);
+    return destination === pages - 1;
   }
   function jump(word: number) {
-    save(word);
-    position(word);
+    save(word, position(word));
     if (contentsView.current?.open) {
       jumped.current = true;
       contentsView.current.close();
@@ -212,7 +213,7 @@ function Reader({
   }
   function follow(link: HTMLAnchorElement) {
     cancel();
-    const nodes = flow.current!.querySelectorAll<HTMLElement>("[data-start]");
+    const nodes = wordNodes.current!;
     const word = wordIndex(nodes, {
       block: Number(link.dataset.block),
       offset: Number(link.dataset.offset),
@@ -222,9 +223,11 @@ function Reader({
   useLayoutEffect(() => {
     const box = frame.current!;
     rows.current = outline(book, flow.current!);
-    save(item.word);
+    wordNodes.current =
+      flow.current!.querySelectorAll<HTMLElement>("[data-start]");
+    const last = position(item.word);
+    save(item.word, last || item.percent === 100);
     const observer = new ResizeObserver(() => position(anchor.current));
-    position(anchor.current);
     observer.observe(box);
     function multi(e: globalThis.PointerEvent) {
       if (!e.isPrimary) cancel();
@@ -328,7 +331,7 @@ function Reader({
   // Columns run left to right. Locate the first word without measuring every preceding page.
   function firstWord(destination: number) {
     const root = flow.current!;
-    const nodes = root.querySelectorAll<HTMLElement>("[data-start]");
+    const nodes = wordNodes.current!;
     const left =
       root.getBoundingClientRect().left + destination * stride.current;
     let low = 0,
@@ -344,7 +347,7 @@ function Reader({
     const destination = Math.max(0, Math.min(next, count - 1));
     cancel();
     if (destination === page) return;
-    save(firstWord(destination).index);
+    save(firstWord(destination).index, destination === count - 1);
     showPage(destination);
   }
   function inspect() {
@@ -382,17 +385,10 @@ function Reader({
         <button aria-label="Lesy library" onClick={home}>
           <strong>Lesy</strong>
         </button>
-        <button
-          className="running-title"
-          popoverTarget="reading-controls"
-          aria-label="Reading controls"
-          aria-describedby={
-            chapter ? "running-title running-chapter" : "running-title"
-          }
-        >
+        <div className="running-title">
           <span id="running-title">{book.title}</span>
           {chapter && <small id="running-chapter">{chapter}</small>}
-        </button>
+        </div>
         <button
           ref={tocButton}
           className="toc-button"
@@ -478,29 +474,20 @@ function Reader({
       </footer>
       <div
         ref={controls}
-        id="reading-controls"
-        popover="auto"
-        onBeforeToggle={(event) => {
-          if (event.newState === "closed") {
-            setPageWords([]);
-            return;
-          }
+        onFocus={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget)) return;
           const { nodes, index } = firstWord(page);
           const end = firstWord(page + 1).index;
           setPageWords(Array.prototype.slice.call(nodes, index, end));
         }}
-        className="reading-controls"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") flow.current?.focus({ preventScroll: true });
+        }}
+        className="selection-controls"
         role="group"
         aria-label="Reading controls"
       >
-        <button
-          onClick={() => {
-            controls.current?.hidePopover?.();
-            inspect();
-          }}
-        >
-          Paragraph help
-        </button>
+        <button onClick={inspect}>Paragraph help</button>
         <div className="word-choice">
           <select ref={wordChoice} aria-label="Word on this page" lang="de">
             {pageWords.map((node, i) => (
@@ -514,7 +501,6 @@ function Reader({
             onClick={() => {
               const node = pageWords[wordChoice.current!.selectedIndex];
               if (!node) return;
-              controls.current?.hidePopover?.();
               select(hit(node, book, false));
             }}
           >

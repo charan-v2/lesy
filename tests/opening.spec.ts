@@ -90,9 +90,9 @@ test("OPEN-1 OPEN-2 OPEN-3 OPEN-6 · delayed Files import and first readable fra
   await page.goto("/");
   await expect(page.getByText("Das letzte Licht")).toBeVisible();
   await page.locator("input[type=file]").setInputFiles([]);
-  await expect(page.getByRole("button", { name: /Imported EPUB/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("region", { name: "Imported books" }).locator(".volume"),
+  ).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveCount(0);
   const release = await delayFile(page);
   await watchFirstFrame(page);
@@ -158,7 +158,7 @@ test("OPEN-5 · cancelled file cannot take over a newer selection or add a row",
   await expect(
     page.locator("article").getByText("stieg", { exact: true }),
   ).toBeInViewport();
-  const controls = page.getByRole("button", { name: "Reading controls" });
+  const controls = page.getByRole("button", { name: "Table of contents" });
   await controls.focus();
   await release();
   await page.getByLabel("Next page").tap();
@@ -168,9 +168,9 @@ test("OPEN-5 · cancelled file cannot take over a newer selection or add a row",
   await page.getByLabel("Lesy library").tap();
   await page.reload();
   await expect(page.getByText("Das letzte Licht")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Imported EPUB/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("region", { name: "Imported books" }).locator(".volume"),
+  ).toHaveCount(0);
 });
 
 test("OPEN-2 OPEN-5 · a delayed saved book cannot displace the new book or its focus", async ({
@@ -180,7 +180,7 @@ test("OPEN-2 OPEN-5 · a delayed saved book cannot displace the new book or its 
   await pick(page);
   await page.getByLabel("Next page").tap();
   await page.getByLabel("Lesy library").tap();
-  const volume = page.getByRole("button", { name: /Imported EPUB Die Reise/ });
+  const volume = page.getByRole("button", { name: /^Die Reise/ });
   await expect(volume).toBeVisible();
   // Hold a conflicting transaction like another tab, then wait for the
   // queued read to drain before checking the active book and focus.
@@ -218,7 +218,7 @@ test("OPEN-2 OPEN-5 · a delayed saved book cannot displace the new book or its 
   await page.getByRole("button", { name: "Cancel", exact: true }).tap();
   await expect(volume).toBeFocused();
   await page.getByText("Das letzte Licht").tap();
-  const controls = page.getByRole("button", { name: "Reading controls" });
+  const controls = page.getByRole("button", { name: "Table of contents" });
   await controls.focus();
   await page.evaluate(
     () =>

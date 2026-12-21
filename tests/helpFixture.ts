@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { ZipWriter, Uint8ArrayWriter, TextReader } from "@zip.js/zip.js";
 
-export const train = "Er stieg in den Zug ein.";
-export const price = "Der Preis stieg um ein Prozent.";
+const train = "Er stieg in den Zug ein.";
+const price = "Der Preis stieg um ein Prozent.";
 export async function importBook(page: Page) {
   const zip = new ZipWriter(new Uint8ArrayWriter());
   for (const [name, data] of Object.entries({
@@ -31,9 +31,4 @@ export async function importBook(page: Page) {
     buffer,
   });
   await expect(page.locator("article p")).toHaveCount(3);
-}
-export async function select(page: Page, i: number, word: string) {
-  const w = page.locator("article p").nth(i).getByText(word, { exact: true });
-  await w.tap();
-  await w.tap();
 }

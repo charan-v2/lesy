@@ -101,7 +101,8 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
     buffer: await longBook(),
   });
   const open = page.getByRole("button", { name: "Table of contents" });
-  await expect(open).toBeVisible({ timeout: 16000 });
+  const opening = { timeout: 16000 };
+  await expect(open).toBeVisible(opening);
   await expect(page.locator("footer small")).toHaveText(/1 \/ \d{3,}/);
   const early = await checkPage(page);
   expect(early.total).toBeGreaterThan(700);
@@ -124,7 +125,7 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   await page.keyboard.press("ArrowRight");
   const late = await checkPage(page);
   expect(late.visible[0]).toBe(jump.visible.at(-1)! + 1);
-  await page.getByRole("button", { name: "Reading controls" }).tap();
+  await page.getByRole("button", { name: "Paragraph help" }).focus();
   await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
   await expect(page.locator("article .selected")).toHaveAttribute(
     "data-index",
@@ -136,6 +137,7 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   await page.getByText("Weite Wege").tap();
   await expect(page.locator("footer small")).toHaveText(
     late.number + " / " + late.total,
+    opening,
   );
   expect((await checkPage(page)).visible).toEqual(late.visible);
   await page.setViewportSize({ width: 390, height: 700 });
@@ -178,7 +180,9 @@ test("Files explains text limits without adding a partial book", async ({
   await expect(page.getByRole("alert")).toContainText("500,000 characters");
   await expect(page.locator(".volume")).toHaveCount(2);
   await expect(page.getByText("Zwei Märchen")).toBeVisible();
-  await expect(page.getByText("Imported EPUB")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Imported books" }).locator(".volume"),
+  ).toHaveCount(0);
   await page.getByText("Das letzte Licht").tap();
   await expect(page.locator("article")).toBeVisible();
 });

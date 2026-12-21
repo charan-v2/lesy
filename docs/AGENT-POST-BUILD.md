@@ -13,9 +13,11 @@ Run affected rows for a change and the full matrix before release. Record pass, 
 
 | Coverage | Evidence to collect |
 | --- | --- |
-| [OPEN-1–3](../tests/opening.spec.ts) · Files and Library | Empty shelf, canceled picker, cold import and slow open. Inspect the first visible frame for readable text **and** measured page position. A matching counter or mounted node alone cannot pass. |
+| [LIB-1–4](../tests/library.spec.ts) · Single Library | Check phone and desktop. Samples come first, User is disabled and plus opens Files. Compare a matching copy and a different text sharing the title. Verify progress through reflow, reload and the final page. No duplicate samples or environment-specific actions. |
+| HELP-1, HELP-4, HELP-6 · Selection | Tap both the header and a printed heading. Neither opens controls. Verify deliberate gestures and keyboard selection, tabs, no submissions and restored focus. |
+| [OPEN-1–3](../tests/opening.spec.ts) · Files and Library | Empty imports, canceled picker, cold import and slow open. Inspect the first visible frame for readable text **and** measured page position. A matching counter or mounted node alone cannot pass. |
 | OPEN-4–5 · Recovery | Invalid file, interrupted read or save, retry, back and cancellation followed by a late completion. Check focus, row count and saved word. |
-| [OPEN-6](../tests/legacy.preview.ts) · Persistence | New, existing and formerly Foliate imports. Compare the visible passage on warm reopen, reload and resize. Check matching reimport only for index changes. Cancel and confirm deletion independently. |
+| [OPEN-6](../tests/opening.spec.ts) · Persistence | New and existing imports. Compare the visible passage on warm reopen, reload and resize. Check matching reimport only for index changes. Cancel and confirm deletion independently. |
 | Navigation and layout | Small and large EPUB 2/3, broken and nested links, early and late jumps, printed and app Contents. Check text bounds, fresh chapter starts, current marker and focus at narrow widths, short heights and enlarged text. |
 | TURN-1 · [Text](../tests/mobile.spec.ts) and [blank space](../tests/contents.spec.ts) | Short and long pages. Swipe both directions on blank space and text. Verify buttons and keyboard, boundary states, tap, double-tap, hold, cancellation and the three companion tabs. Check controls on the requested screen and their absence from former locations. |
 | Device coverage | Record actual iPhone Safari Files, touch, native selection, edge navigation, zoom and VoiceOver separately from desktop WebKit and mobile Chromium emulation. Never infer device success from either. |

@@ -73,10 +73,6 @@ test("OPEN-6 · a saved experimental import reopens at the same word without a r
   await page.getByText("Inselwege").tap();
   await expect(page.getByText("Insel11", { exact: true })).toBeInViewport();
   await expect(page.locator("foliate-paginator,iframe")).toHaveCount(0);
-  await page.getByRole("button", { name: "Reading controls" }).tap();
-  await expect(
-    page.getByRole("button", { name: "Paragraph help" }),
-  ).toBeVisible();
   await expect(page.getByText(/Use text reader|Foliate/i)).toHaveCount(0);
   expect(await snapshot(false)).toEqual(saved);
   await page.keyboard.press("Escape");

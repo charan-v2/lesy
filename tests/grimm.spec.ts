@@ -97,16 +97,13 @@ for (const source of ["Library", "Files"]) {
     await page.getByLabel("Lesy library").tap();
     await page.reload();
     await expect(
-      page.getByText("German sample", { exact: true }),
+      page.getByText("Das letzte Licht", { exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".remove-import")).toHaveCount(
-      source === "Files" ? 1 : 0,
+    await expect(page.locator(".remove-import")).toHaveCount(0);
+    await expect(page.getByText("Zwei Märchen", { exact: true })).toHaveCount(
+      1,
     );
-    await (
-      source === "Files"
-        ? page.getByRole("button", { name: /Imported EPUB Zwei Märchen/ })
-        : builtin
-    ).tap();
+    await builtin.tap();
     await expect(count).toHaveText(saved!);
     await expect(page.locator(".reader-head small")).toHaveText(labels[0]);
     await page.setViewportSize({ width: 320, height: 568 });

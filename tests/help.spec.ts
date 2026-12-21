@@ -10,7 +10,7 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
     if (r.method() !== "GET" || r.url().includes("/api/")) calls.push(r.url());
   });
   await page.goto("/");
-  await page.getByText("German sample", { exact: true }).tap();
+  await page.getByText("Das letzte Licht", { exact: true }).tap();
   const verb = page.locator("article").getByText("stieg", { exact: true });
   await verb.tap();
   await verb.tap();
@@ -20,7 +20,7 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
   await expect(dialog.getByRole("button")).toHaveCount(1);
   await dialog.getByLabel("Close").tap();
   await importBook(page);
-  await page.getByRole("button", { name: "Reading controls" }).tap();
+  await page.getByRole("button", { name: "Paragraph help" }).focus();
   await page.getByRole("button", { name: "Paragraph help" }).tap();
   for (const name of ["Vocabulary", "Hints", "Translation"]) {
     await dialog.getByRole("tab", { name }).tap();
@@ -29,5 +29,6 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
     );
   }
   expect(calls).toEqual([]);
-  expect((await request.post("/api/help")).status()).toBe(404);
+  for (const path of ["/api/help", "/api/pilot", "/api/friends"])
+    expect((await request.post(path)).status()).toBe(404);
 });
