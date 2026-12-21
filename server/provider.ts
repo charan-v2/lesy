@@ -75,6 +75,11 @@ export async function routeStatus(key: string, transport: typeof fetch) {
   return {
     eligible,
     listed: candidates.length > 0,
+    safetyAffirmed: candidates.some(
+      (entry) =>
+        z.object({ safety_retention: z.literal(true) }).safeParse(entry)
+          .success,
+    ),
     safetyExcluded: candidates.some(
       (entry) =>
         z.object({ safety_retention: z.literal(false) }).safeParse(entry)

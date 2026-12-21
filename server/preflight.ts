@@ -17,6 +17,7 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
     unusedTwoDollars: cap?.pristine === true,
     eligibleNoSafetyRetention: route?.eligible === true,
     listed: route?.listed === true,
+    safetyAffirmed: route?.safetyAffirmed === true,
     safetyExcluded: route?.safetyExcluded === true,
     routeMetadataReadable: route !== null,
   };

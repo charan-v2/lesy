@@ -201,6 +201,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
     listed: true,
+    safetyAffirmed: false,
     safetyExcluded: true,
     routeMetadataReadable: true,
   });
