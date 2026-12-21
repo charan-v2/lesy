@@ -20,7 +20,7 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
+Open the local address printed by Vite. In **Library**, choose **Das letzte Licht**, **Zwei Märchen** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
 
 Lesy uses one built-in text reader. Books previously imported with the Foliate experiment open at the same saved word on this site without reimport. Publisher emphasis, centering and illustrations from that experiment no longer appear. Page numbers can change with reflow.
 
@@ -43,6 +43,19 @@ Reading works without a login. IndexedDB keeps extracted book text and progress 
 The adapter extracts prose from UTF-8 XHTML in spine order. Lesy honors explicit inline page breaks before blocks and omits publisher styling and images. It never runs EPUB scripts or fetches external book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
 
 See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local renderer results and migration constraints. XHTML 1.x support includes Latin-1 and common typographic character names with a standard public doctype. Lesy does not load external DTDs.
+
+## German reading sample
+
+[Zwei Märchen](public/grimm.epub) is a reflowable EPUB 3 with a linked contents page. Open **Brüder Grimm** directly in Library, or use Files to import a separate copy. Each keeps its own place. The historical text stays local and is outside the AI practice selections.
+
+Jacob and Wilhelm Grimm, [Kinder- und Haus-Märchen, volume 1](https://de.wikisource.org/w/index.php?oldid=1624908&title=Kinder-_und_Haus-M%C3%A4rchen_Band_1_(1857)), seventh edition, Göttingen, Dieterich, 1857. The two complete selections retain the historical spelling.
+
+- [Die Wichtelmänner](https://de.wikisource.org/w/index.php?oldid=3580744&title=Die_Wichtelm%C3%A4nner_(1857)), third tale only, [page 208](https://de.wikisource.org/w/index.php?oldid=2882805&title=Seite:Kinder_und_Hausm%C3%A4rchen_(Grimm)_1857_I_208.jpg).
+- [Der Fuchs und die Gänse](https://de.wikisource.org/w/index.php?oldid=3433621&title=Der_Fuchs_und_die_G%C3%A4nse_(1857)), [page 431](https://de.wikisource.org/w/index.php?oldid=2883022&title=Seite:Kinder_und_Hausm%C3%A4rchen_(Grimm)_1857_I_431.jpg).
+
+The original texts are public domain. Transcription and proofreading by German Wikisource contributors, credited in the EPUB and linked revisions. Lesy selected the texts, formatted headings and paragraphs and added navigation and a colophon. No scans, artwork, Gutenberg files or modern notes are included. Under the [Wikisource terms](https://de.wikisource.org/wiki/Wikisource:Lizenzen) and volume notice, this EPUB edition and any protected editorial contributions are available under [CC BY-SA 2.0 Germany](https://creativecommons.org/licenses/by-sa/2.0/de/). Keep attribution and license when sharing the edition. This does not restrict the public-domain texts or license the reader software.
+
+Rebuild the identical file offline with `python3 books/grimm.py`. Validate with `epubcheck public/grimm.epub`. Run `npm run e2e -- grimm` for Library and Files checks.
 
 ## Contextual help
 

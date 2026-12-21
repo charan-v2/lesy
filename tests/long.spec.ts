@@ -176,7 +176,9 @@ test("Files explains text limits without adding a partial book", async ({
     buffer: Buffer.from(await zip.close()),
   });
   await expect(page.getByRole("alert")).toContainText("500,000 characters");
-  await expect(page.locator(".volume")).toHaveCount(1);
+  await expect(page.locator(".volume")).toHaveCount(2);
+  await expect(page.getByText("Zwei Märchen")).toBeVisible();
+  await expect(page.getByText("Imported EPUB")).toHaveCount(0);
   await page.getByText("Das letzte Licht").tap();
   await expect(page.locator("article")).toBeVisible();
 });

@@ -1,6 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookError, type Book } from "./reader";
-import { add, read, removeImport, sample, shelf, type Item } from "./library";
+import {
+  add,
+  read,
+  removeImport,
+  builtIns,
+  grimm,
+  isBuiltIn,
+  shelf,
+  type Item,
+} from "./library";
 
 import { Examples } from "./Examples";
 import type { friendsConfig } from "../server/mode";
@@ -65,8 +74,10 @@ export function Home({
     shelf()
       .then(setItems)
       .catch(() => {
-        setItems([sample]);
-        setError("Local storage is unavailable. You can still try the sample.");
+        setItems(builtIns);
+        setError(
+          "Local storage is unavailable. You can still read the samples.",
+        );
       });
   }, []);
   function dismiss(current: Attempt) {
@@ -205,7 +216,8 @@ export function Home({
         </div>
       )}
       {items.map((item) => {
-        const builtIn = item.id === sample.id;
+        const builtIn = isBuiltIn(item.id);
+        const classic = item.id === grimm.id;
         return (
           <div className="shelf-row" key={item.id}>
             <button
@@ -215,12 +227,26 @@ export function Home({
             >
               <span
                 aria-hidden="true"
-                className={"cover " + (builtIn ? "light" : "")}
+                className={
+                  "cover " + (classic ? "grimm" : builtIn ? "light" : "")
+                }
               >
-                {builtIn ? "" : Array.from(item.title)[0]}
+                {classic ? (
+                  <span>1857</span>
+                ) : builtIn ? (
+                  ""
+                ) : (
+                  Array.from(item.title)[0]
+                )}
               </span>
               <span>
-                <small>{builtIn ? "German sample" : "Imported EPUB"}</small>
+                <small>
+                  {classic
+                    ? "Brüder Grimm"
+                    : builtIn
+                      ? "German sample"
+                      : "Imported EPUB"}
+                </small>
                 <strong>{item.title}</strong>
                 <span className="action">
                   {item.opened ? "Continue reading" : "Start reading"} →

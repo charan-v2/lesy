@@ -6,7 +6,7 @@ export default defineConfig({
   testMatch: production
     ? /\.production\.ts$/
     : preview
-      ? /(?:\.preview|(contents|remove|opening|help)\.spec)\.ts$/
+      ? /(?:\.preview|(contents|remove|opening|help|grimm)\.spec)\.ts$/
       : /\.spec\.ts$/,
   use: {
     baseURL: "http://127.0.0.1:5173",

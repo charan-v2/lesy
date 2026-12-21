@@ -50,6 +50,7 @@ async function exercise(
         url.origin === origin &&
         (url.pathname === "/" ||
           url.pathname === "/sample.epub" ||
+          url.pathname === "/grimm.epub" ||
           url.pathname === "/light.svg" ||
           /^\/assets\/[\w.-]+$/.test(url.pathname))
       )
@@ -277,6 +278,32 @@ test("BETA-1 · an expired window closes an open example without sending", async
     });
     await expect(page.getByText("Try AI examples")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(sent).toEqual([]);
+    expect(authCalls).toEqual([]);
+  });
+});
+
+test("BOOK-2 · Grimm cannot start a request during the solo pilot", async ({
+  page,
+}) => {
+  await exercise(page, "pilot", async (sent, authCalls) => {
+    await page.getByText("Zwei Märchen", { exact: true }).tap();
+    await page.locator("article .printed-link").first().tap();
+    const word = page.locator("article p").getByText("Wiege", { exact: true });
+    await word.tap();
+    await word.tap();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("unavailable for this selection");
+    await expect(dialog.getByText("OpenRouter pilot")).toHaveCount(0);
+    await dialog.getByLabel("Close").tap();
+    const box = (await word.boundingBox())!;
+    await page.mouse.move(box.x + 3, box.y + 4);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    await page.mouse.up();
+    await dialog.getByText("Translation").tap();
+    await expect(dialog).toContainText("unavailable for this selection");
+    await expect(dialog.getByText("OpenRouter pilot")).toHaveCount(0);
     expect(sent).toEqual([]);
     expect(authCalls).toEqual([]);
   });

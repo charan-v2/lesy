@@ -9,6 +9,16 @@ export const sample: Item = {
   opened: 0,
 };
 
+export const grimm: Item = {
+  id: "grimm-1857",
+  title: "Zwei Märchen",
+  word: 0,
+  opened: 0,
+};
+export const builtIns = [sample, grimm];
+export const isBuiltIn = (id: string) =>
+  builtIns.some((book) => book.id === id);
+
 interface Library extends DBSchema {
   items: { key: string; value: Item };
   books: { key: string; value: Book };
@@ -57,7 +67,8 @@ function clearPending(key: string, expected?: string) {
 
 export async function shelf() {
   const list = await (await database()).getAll("items");
-  if (!list.some((item) => item.id === sample.id)) list.push(sample);
+  for (const book of builtIns)
+    if (!list.some((item) => item.id === book.id)) list.push(book);
   return list.map(resume).sort((a, b) => b.opened - a.opened);
 }
 
@@ -96,7 +107,7 @@ export async function add(file: File, signal: AbortSignal) {
     const items = tx.objectStore("items");
     const books = tx.objectStore("books");
     const candidates = (await items.getAll())
-      .filter((item) => item.id !== sample.id && item.title === book.title)
+      .filter((item) => !isBuiltIn(item.id) && item.title === book.title)
       .sort((a, b) => b.opened - a.opened);
     for (const item of candidates) {
       const stored = await books.get(item.id);
@@ -127,15 +138,24 @@ export async function add(file: File, signal: AbortSignal) {
 }
 
 export async function read(item: Item) {
-  if (item.id === sample.id)
-    return openBook(await (await fetch("/sample.epub")).blob());
+  if (isBuiltIn(item.id)) {
+    const response = await fetch(
+      item.id === grimm.id ? "/grimm.epub" : "/sample.epub",
+      {
+        mode: "same-origin",
+        redirect: "error",
+      },
+    );
+    if (!response.ok) throw Error();
+    return openBook(await response.blob());
+  }
   const book = await (await database()).get("books", item.id);
   if (!book) throw Error();
   return book;
 }
 
 export async function removeImport(id: string) {
-  if (id === sample.id) throw new Error("The sample cannot be removed.");
+  if (isBuiltIn(id)) throw new Error("The sample cannot be removed.");
   const tx = (await database()).transaction(["items", "books"], "readwrite");
   await Promise.all([
     tx.objectStore("items").delete(id),
@@ -157,10 +177,7 @@ export async function mark(item: Item, word: number) {
   try {
     // A reader still open in another tab must not recreate a removed item.
     const tx = (await database()).transaction("items", "readwrite");
-    if (
-      item.id === sample.id ||
-      (await tx.store.getKey(item.id)) !== undefined
-    ) {
+    if (isBuiltIn(item.id) || (await tx.store.getKey(item.id)) !== undefined) {
       await Promise.all([tx.store.put({ ...item, word, opened }), tx.done]);
     } else await tx.done;
   } finally {

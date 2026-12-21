@@ -79,6 +79,8 @@ One built-in reader handles all books. Choosing Das letzte Licht opens the pract
 | ID | Given | When | Then |
 | --- | --- | --- | --- |
 | OPEN-1 | No imports | Library becomes idle or Files is dismissed | The sample and Import EPUB are available. No phantom row appears. |
+| BOOK-1 | A fresh Library | Open the Grimm selection or import its EPUB through Files | The original German sample remains available. Both paths show a real printed index, chapter links, a source and license page and the same text. Only imports are removable. |
+| BOOK-2 | The Grimm reader | Swipe across blank space, choose a chapter, resize or reopen | Move one page per swipe, start each tale on a fresh page and restore the reading position independently of the practice sample. Selection stays local, including during a pilot. |
 | OPEN-2 | A file, sample or saved book | Opening takes time | Show a visible, named “Opening book” status with Cancel in Library. No page count or page controls appear. |
 | OPEN-3 | A valid book | Opening succeeds | The first visible reader frame shows readable text at the requested location with its measured current and total pages. A genuine one-page book can show 1 / 1. |
 | OPEN-4 | An invalid file or failed read or save | Opening fails | Explain the error and offer Retry and Back to library. Leave the shelf and saved position intact. Retry can succeed without a duplicate. |

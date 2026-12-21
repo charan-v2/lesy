@@ -3,7 +3,7 @@ import { printedContents, type PrintedLink } from "./printed";
 import { Contents, outline, atWord, wordIndex } from "./Contents";
 import { SelectionHelp } from "./SelectionHelp";
 import { Home } from "./Home";
-import { mark, sample, type Item } from "./library";
+import { mark, isBuiltIn, type Item } from "./library";
 
 import { createRoot } from "react-dom/client";
 import {
@@ -125,7 +125,7 @@ function Reader({
     sheet.showModal();
     sheet.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [list]);
-  const isSample = item.id === sample.id;
+  const isSample = isBuiltIn(item.id);
   const anchor = useRef(item.word);
   const [failed, setFailed] = useState(false);
   function save(word: number) {

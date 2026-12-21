@@ -370,6 +370,18 @@ dialog summary:active {
 .cover.light {
   background: url("/light.svg") center/cover;
 }
+.cover.grimm {
+  background: #244d43;
+  outline: 3px double #d3b979;
+  outline-offset: -8px;
+  font-size: 21px;
+  color: #f5dda8;
+  letter-spacing: 0.07em;
+}
+.cover.grimm span {
+  padding: 5px 0;
+  border-block: 1px solid #d3b979;
+}
 .volume strong {
   display: block;
   font-size: clamp(22px, 6vw, 28px);
