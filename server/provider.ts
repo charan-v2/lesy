@@ -39,9 +39,18 @@ export async function credit(key: string, transport: typeof fetch) {
   };
 }
 export async function eligible(key: string, transport: typeof fetch) {
+  return (await routeStatus(key, transport)).eligible;
+}
+export async function routeStatus(key: string, transport: typeof fetch) {
   const raw = await metadata("endpoints/zdr", key, transport, 12 * 1024 * 1024);
   const { data } = z.object({ data: z.array(z.unknown()) }).parse(raw);
-  return data.some((entry) => {
+  const candidates = data.filter(
+    (entry) =>
+      z
+        .object({ tag: z.literal("openai"), model_id: z.literal(model) })
+        .safeParse(entry).success,
+  );
+  const eligible = candidates.some((entry) => {
     const check = z
       .object({
         tag: z.literal("openai"),
@@ -63,6 +72,15 @@ export async function eligible(key: string, transport: typeof fetch) {
       check.data.supported_parameters.includes("structured_outputs")
     );
   });
+  return {
+    eligible,
+    listed: candidates.length > 0,
+    safetyExcluded: candidates.some(
+      (entry) =>
+        z.object({ safety_retention: z.literal(false) }).safeParse(entry)
+          .success,
+    ),
+  };
 }
 const schema = z.toJSONSchema(format, { target: "draft-7" });
 delete schema.$schema;

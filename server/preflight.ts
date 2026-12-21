@@ -1,6 +1,6 @@
 // Staging build log contains only pass/fail flags. No inference or auth calls.
 // Explicitly check again at request time. A build is never authorization.
-import { credit, eligible } from "./provider.ts";
+import { credit, routeStatus } from "./provider.ts";
 export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   if (
     env.VERCEL !== "1" ||
@@ -11,11 +11,13 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   const key = env.OPENROUTER_API_KEY;
   if (!key) return { keyConfigured: false };
   const cap = await credit(key, transport).catch(() => null);
-  const route = await eligible(key, transport).catch(() => null);
+  const route = await routeStatus(key, transport).catch(() => null);
   return {
     nonRenewingTwoDollarCap: !!cap,
     unusedTwoDollars: cap?.pristine === true,
-    eligibleNoSafetyRetention: route === true,
+    eligibleNoSafetyRetention: route?.eligible === true,
+    listed: route?.listed === true,
+    safetyExcluded: route?.safetyExcluded === true,
     routeMetadataReadable: route !== null,
   };
 }

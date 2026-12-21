@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { configure, Tip } from "./account";
 import { chapterStarts } from "./navigation";
 import { printedContents, type PrintedLink } from "./printed";

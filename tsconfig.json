@@ -8,8 +8,7 @@
     "rewriteRelativeImportExtensions": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "skipLibCheck": true,
-    "types": ["node", "vite/client"]
+    "skipLibCheck": true
   },
   "include": ["src", "api", "server", "tests", "playwright.config.ts"]
 }

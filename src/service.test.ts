@@ -200,6 +200,8 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     nonRenewingTwoDollarCap: true,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
+    listed: true,
+    safetyExcluded: true,
     routeMetadataReadable: true,
   });
   expect(transport).toHaveBeenCalledTimes(2);
