@@ -16,4 +16,4 @@ Build a Vite React TypeScript reader spike. Provide an original, small EPUB fixt
 
 ### Current reader and next decisions
 
-The [Library and reading journeys](DESIGN.md#library-and-reading-journeys) cover local reading, persistence and the selection sheet. The account button is disabled. Discuss identity, login, data storage, consent, token limits and shared costs before planning any hosted help. Keep the reader fully usable without an account.
+The [Library and reading journeys](DESIGN.md#library-and-reading-journeys) cover local reading, persistence and the selection sheet. The [staging pilot](ARCHITECTURE.md#staging-prerequisites) adds optional email-code sign-in and budgeted help. Verify the full staging journey and actual language quality before any release decision. Keep local reading account-free.

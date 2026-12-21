@@ -1,0 +1,136 @@
+import { z } from "zod";
+import { allowance, consent, request, target } from "../src/help.ts";
+import { credit, eligible, generate } from "./provider.ts";
+import { authenticatedUser } from "./access.ts";
+import { boundedJson, headers, fail } from "./http.ts";
+import { withDatabase, type Database } from "./database.ts";
+const json = (data: unknown, status = 200) =>
+  Response.json(data, { headers, status });
+type Run = typeof withDatabase;
+const state = allowance.extend({ pristine: z.boolean() });
+function ledger(db: Database, actor: string) {
+  return async (
+    event: "status" | "reserve" | "failed" | "success",
+    id: string | null = null,
+    cost: number | null = null,
+  ) => {
+    const r = await db.query(
+      "select lesy_meter.lookup($1,$2,$3,$4) as result",
+      [actor, event, id, cost === null ? null : String(cost)],
+    );
+    return state.parse(r.rows[0]?.result);
+  };
+}
+
+export async function serve(
+  req: Request,
+  env: NodeJS.ProcessEnv,
+  transport: typeof fetch = fetch,
+  run: Run = withDatabase,
+  identify = authenticatedUser,
+) {
+  try {
+    const url = new URL(req.url);
+    const host = env.VERCEL_BRANCH_URL;
+    if (
+      env.VERCEL !== "1" ||
+      env.VERCEL_ENV !== "preview" ||
+      env.VERCEL_GIT_COMMIT_REF !== "staging" ||
+      !host ||
+      !/^lesy-git-staging-[a-z0-9-]+\.vercel\.app$/.test(host) ||
+      url.origin !== "https://" + host
+    )
+      return fail(404);
+    const authUrl = env.SUPABASE_URL,
+      publicKey = env.SUPABASE_PUBLISHABLE_KEY,
+      key = env.OPENROUTER_API_KEY;
+    if (
+      !authUrl ||
+      !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl) ||
+      !publicKey?.startsWith("sb_publishable_")
+    )
+      return fail(503);
+    const emailReady = env.LESY_EMAIL_OTP === "verified";
+    const approved =
+      env.LESY_ROUTE_APPROVAL === "openai-mini-zdr-only-no-logging-v1";
+    if (url.search || !emailReady) return fail(503);
+    if (req.method === "GET") return json({ authUrl, publicKey });
+    if (req.method !== "POST") return fail(405);
+    if (
+      req.headers.get("origin") !== url.origin ||
+      req.headers.get("content-type") !== "application/json" ||
+      req.headers.has("content-encoding")
+    )
+      return fail(403);
+    const bearer = /^Bearer (\S{1,8192})$/.exec(
+      req.headers.get("authorization") ?? "",
+    );
+    if (!bearer) return fail(401);
+    const status = req.headers.get("x-lesy-action") === "allowance";
+    const id = req.headers.get("idempotency-key");
+    if (
+      !status &&
+      (req.headers.get("x-lesy-consent") !== consent ||
+        !z.uuid().safeParse(id).success)
+    )
+      return fail(403);
+    if (!env.LESY_DATABASE_URL || !key || !approved) return fail(503);
+    const actor = await identify(authUrl, publicKey, bearer[1], transport);
+    if (!z.uuid().safeParse(actor).success || !actor) return fail(401);
+    const q = await (async () => {
+      if (status) return null;
+      try {
+        const q = request.parse(await boundedJson(req, 8192));
+        if (/[\r\n\u2028\u2029]/.test(q.paragraph)) throw Error();
+        target(q);
+        return q;
+      } catch {
+        return null;
+      }
+    })();
+    if (!status && !q) return fail(400);
+    return await run(
+      env.LESY_DATABASE_URL,
+      new URL(authUrl).hostname.split(".")[0],
+      async (db) => {
+        const account = ledger(db, actor);
+        const current = await account("status");
+        if (status || current.code !== "ok")
+          return json(
+            { allowance: allowance.parse(current) },
+            status ? 200 : 429,
+          );
+        if (!q || !id) return fail(400);
+        const cap = await credit(key, transport);
+        if (!cap.available)
+          return json(
+            { allowance: { ...allowance.parse(current), code: "shared" } },
+            429,
+          );
+        if (
+          (current.pristine && !cap.pristine) ||
+          !(await eligible(key, transport))
+        )
+          return fail(503);
+        const held = await account("reserve", id);
+        if (held.code !== "ok")
+          return json({ allowance: allowance.parse(held) }, 429);
+        let result;
+        try {
+          result = await generate(q, key, transport);
+        } catch {
+          const meter = await account("failed", id);
+          return json({ allowance: allowance.parse(meter) }, 502);
+        }
+        const settled = await account("success", id, result.micros);
+        if (settled.code !== "ok") return fail(503);
+        return json({
+          allowance: allowance.parse(settled),
+          answer: result.answer,
+        });
+      },
+    );
+  } catch {
+    return fail(503);
+  }
+}

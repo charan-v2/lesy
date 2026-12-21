@@ -1,0 +1,152 @@
+// AI-6. Disposable local Unix socket only. Never connect to a supplied URL.
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+import { Client } from "pg";
+const dir = await mkdtemp(join(tmpdir(), "lesy-pg-"));
+const bin = process.env.PG_BIN;
+assert.ok(bin, "Set PG_BIN to the local PostgreSQL bin directory");
+const run = (name, ...args) =>
+  execFileSync(join(bin, name), ["-D", join(dir, "db"), ...args], {
+    env: { PATH: process.env.PATH, LANG: "C" },
+    stdio: "pipe",
+  });
+const clients = [];
+let started = false;
+try {
+  run(
+    "initdb",
+    "--auth-local=peer",
+    "--auth-host=reject",
+    "-E",
+    "UTF8",
+    "--no-locale",
+  );
+  run(
+    "pg_ctl",
+    "-l",
+    join(dir, "log"),
+    "-o",
+    "-c listen_addresses='' -k " + dir,
+    "-w",
+    "start",
+  );
+  started = true;
+  async function connect() {
+    const c = new Client({
+      host: dir,
+      port: 5432,
+      database: "postgres",
+      user: userInfo().username,
+      ssl: false,
+    });
+    await c.connect();
+    clients.push(c);
+    return c;
+  }
+  const admin = await connect();
+  await admin.query(await readFile("server/meter.sql", "utf8"));
+  const workers = await Promise.all(Array.from({ length: 8 }, connect));
+  await Promise.all(workers.map((c) => c.query("set role lesy_meter")));
+  const actor = crypto.randomUUID();
+  const call = async (c, user, event, id = null, cost = null) =>
+    (
+      await c.query("select lesy_meter.lookup($1,$2,$3,$4) as r", [
+        user,
+        event,
+        id,
+        cost,
+      ])
+    ).rows[0].r;
+  const first = workers[0];
+  await assert.rejects(first.query("select * from lesy_meter.pool"));
+  const ticket = crypto.randomUUID();
+  assert.equal((await call(first, actor, "reserve", ticket)).code, "ok");
+  assert.equal((await call(first, actor, "failed", ticket)).remaining, 30);
+  assert.equal((await call(first, actor, "reserve", ticket)).code, "duplicate");
+  await assert.rejects(call(first, actor, "success", ticket, 1));
+  const spent = async () =>
+    (await admin.query("select micros from lesy_meter.pool")).rows[0].micros;
+  assert.equal(await spent(), 320000);
+  for (let n = 0; n < 29; n++) {
+    const id = crypto.randomUUID();
+    assert.equal((await call(first, actor, "reserve", id)).code, "ok");
+    assert.equal(
+      (await call(first, actor, "success", id, 1000)).remaining,
+      29 - n,
+    );
+  }
+  const ids = workers.map(() => crypto.randomUUID());
+  const race = async (shared) =>
+    Promise.all(
+      workers.map((c, i) =>
+        call(c, shared ? crypto.randomUUID() : actor, "reserve", ids[i]),
+      ),
+    );
+  const attempts = await race(false);
+  assert.equal(attempts.filter((a) => a.code === "busy").length, 7);
+  const ok = attempts.findIndex((a) => a.code === "ok");
+  assert.equal(
+    (await call(first, actor, "success", ids[ok], 1000)).remaining,
+    0,
+  );
+  assert.equal(
+    (await call(first, actor, "reserve", crypto.randomUUID())).code,
+    "personal",
+  );
+  await admin.query(
+    "update lesy_meter.attempts set day=day-1 where state='success'",
+  );
+  assert.equal((await call(first, actor, "status")).remaining, 30);
+  await admin.query("update lesy_meter.pool set micros=1680000");
+  ids[ok] = crypto.randomUUID();
+  const pool = await race(true);
+  assert.equal(pool.filter((a) => a.code === "shared").length, 7);
+  assert.equal(await spent(), 2000000);
+  await admin.query(
+    "update lesy_meter.attempts set started=now()-interval '5 minutes' where state='pending'",
+  );
+  const interrupted = (
+    await admin.query(
+      "select account,id from lesy_meter.attempts where state='pending'",
+    )
+  ).rows[0];
+  assert.equal(
+    (await call(first, interrupted.account, "status")).code,
+    "shared",
+  );
+  await assert.rejects(
+    call(first, interrupted.account, "success", interrupted.id, 1000),
+  );
+  assert.equal(await spent(), 2000000);
+  for (const [date, hours] of [
+    ["2026-03-29", 23],
+    ["2026-10-25", 25],
+  ]) {
+    const source = (
+      await admin.query(
+        "select pg_get_functiondef('lesy_meter.lookup'::regproc) as s",
+      )
+    ).rows[0].s;
+    await admin.query(
+      source.replace(
+        /stamp := .*?;/,
+        "stamp := '" + date + " 00:00 Europe/Berlin'::timestamptz;",
+      ),
+    );
+    const { resetAt } = await call(first, actor, "status");
+    const start =
+      Date.parse(date + "T00:00:00" + (hours === 23 ? "+01:00" : "+02:00")) /
+      1000;
+    assert.equal(resetAt - start, hours * 3600);
+  }
+  console.log(
+    "AI-6 passed: restricted role, failed and stale charges, replay, 8 concurrent sessions, daily and shared limits, 23/25 hour days",
+  );
+} finally {
+  await Promise.allSettled(clients.map((c) => c.end()));
+  if (started) run("pg_ctl", "-m", "fast", "-w", "stop");
+  await rm(dir, { recursive: true, force: true });
+}

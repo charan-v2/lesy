@@ -8,7 +8,7 @@ createServer((req, res) => {
     return fail(403);
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; frame-ancestors 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'",
+    "default-src 'self'; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'",
   );
   if (req.url?.startsWith("/api/")) return fail(404);
   if (req.method !== "GET" && req.method !== "HEAD") return fail(405);

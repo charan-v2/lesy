@@ -285,11 +285,11 @@ dialog summary:active {
   display: block;
   padding-block: env(safe-area-inset-top) max(32px, env(safe-area-inset-bottom));
 }
-.library header {
+.library > header {
   border-bottom: 1px solid #d8ddd2;
   padding: 12px 0;
 }
-.library header button,
+.library > header > button,
 .section-heading button {
   display: grid;
   place-items: center;
@@ -297,7 +297,7 @@ dialog summary:active {
   width: 44px;
   height: 44px;
 }
-.library header button {
+.library > header > button {
   cursor: not-allowed;
   color: #304d42;
   background: #dce1d8;
@@ -599,4 +599,59 @@ dialog.contents-page {
 .remove-actions button:last-child {
   background: #a13429;
   color: white;
+}
+.library > header > button:enabled {
+  cursor: pointer;
+  opacity: 1;
+  color: #215947;
+}
+.access,
+.result {
+  display: grid;
+  gap: 12px;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+}
+.access strong,
+.result strong {
+  font-size: 21px;
+  letter-spacing: -0.25px;
+}
+.access input {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #829389;
+  border-radius: 10px;
+  padding: 10px;
+  margin: 5px 0;
+}
+.access small {
+  font-size: 14px;
+  color: #52665b;
+}
+.access .primary {
+  background: #215947;
+  color: white;
+}
+.result {
+  border-bottom: 1px solid #dedfd6;
+}
+.result p {
+  font-size: 18px;
+  margin: 0;
+}
+.tip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  background: #e8eee6;
+  font-size: 14px;
+  padding-left: 14px;
+  border-radius: 14px;
 }

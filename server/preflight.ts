@@ -1,0 +1,25 @@
+// Staging build log contains only pass/fail flags. No inference or auth calls.
+// Explicitly check again at request time. A build is never authorization.
+import { credit, eligible } from "./provider.ts";
+export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
+  if (
+    env.VERCEL !== "1" ||
+    env.VERCEL_ENV !== "preview" ||
+    env.VERCEL_GIT_COMMIT_REF !== "staging"
+  )
+    return;
+  const key = env.OPENROUTER_API_KEY;
+  if (!key) return { keyConfigured: false };
+  const cap = await credit(key, transport).catch(() => null);
+  const route = await eligible(key, transport).catch(() => null);
+  return {
+    nonRenewingTwoDollarCap: !!cap,
+    unusedTwoDollars: cap?.pristine === true,
+    eligibleNoSafetyRetention: route === true,
+    routeMetadataReadable: route !== null,
+  };
+}
+if (import.meta.main) {
+  const result = await check(process.env, fetch);
+  if (result) console.info("Lesy preflight", JSON.stringify(result));
+}

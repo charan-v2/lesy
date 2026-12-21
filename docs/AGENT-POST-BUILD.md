@@ -13,8 +13,10 @@ Run affected rows for a change and the full matrix before release. Record pass, 
 
 | Coverage | Evidence to collect |
 | --- | --- |
-| [LIB-1–4](../tests/library.spec.ts) · Single Library | Check phone and desktop. Samples come first, User is disabled and plus opens Files. Compare a matching copy and a different text sharing the title. Verify progress through reflow, reload and the final page. No duplicate samples or environment-specific actions. |
-| HELP-1, HELP-4, HELP-6 · Selection | Tap both the header and a printed heading. Neither opens controls. Verify deliberate gestures and keyboard selection, tabs, no submissions and restored focus. |
+| [LIB-1–4](../tests/library.spec.ts) · Single Library | Check phone and desktop. Samples come first, User reflects sign-in availability and plus opens Files. Compare a matching copy and a different text sharing the title. Verify progress through reflow, reload and the final page. No duplicate samples or separate beta screens. |
+| HELP-1, HELP-4, HELP-6 · Selection | Tap both the header and a printed heading. Neither opens controls. Verify deliberate gestures and keyboard selection, tabs, no automatic submissions and restored focus. |
+| [AI-1–5](../tests/ai.spec.ts) · Optional help | Test first-book tip, sign-in in place, both start orders, exact consent, one charged lookup, tab reuse, uncovered words, reload, failure, dismissal, sign-out and account isolation. |
+| [AI-6–7](../src/service.test.ts) · Limits | Check denied sessions, schema, route and pricing failures, no provider retry, [concurrent PostgreSQL reservations](../tests/meter.mjs), Berlin reset and the shared ceiling. Report actual OTP and inference separately from test doubles. |
 | [OPEN-1–3](../tests/opening.spec.ts) · Files and Library | Empty imports, canceled picker, cold import and slow open. Inspect the first visible frame for readable text **and** measured page position. A matching counter or mounted node alone cannot pass. |
 | OPEN-4–5 · Recovery | Invalid file, interrupted read or save, retry, back and cancellation followed by a late completion. Check focus, row count and saved word. |
 | [OPEN-6](../tests/opening.spec.ts) · Persistence | New and existing imports. Compare the visible passage on warm reopen, reload and resize. Check matching reimport only for index changes. Cancel and confirm deletion independently. |

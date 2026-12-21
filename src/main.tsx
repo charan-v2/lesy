@@ -1,3 +1,4 @@
+import { configure, Tip } from "./account";
 import { chapterStarts } from "./navigation";
 import { printedContents, type PrintedLink } from "./printed";
 import { Contents, outline, atWord, wordIndex } from "./Contents";
@@ -413,6 +414,7 @@ function Reader({
           </svg>
         </button>
       </header>
+      <Tip />
       {failed && (
         <aside role="alert">Couldn’t save your place on this device.</aside>
       )}
@@ -593,6 +595,7 @@ function Reader({
           </header>
           {selection && (
             <SelectionHelp
+              bookId={item.id}
               key={[
                 selection.passage.spine,
                 selection.passage.paragraph,
@@ -608,4 +611,5 @@ function Reader({
     </>
   );
 }
+void configure();
 createRoot(document.getElementById("root")!).render(<App />);

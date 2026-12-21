@@ -1,3 +1,4 @@
+import { User, clearCache } from "./account";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookError, type Book } from "./reader";
 import {
@@ -48,6 +49,7 @@ export function Home({
     setRemoveError(false);
     try {
       await removeImport(pending.id);
+      clearCache(pending.id);
       setItems((list) => list.filter((item) => item.id !== pending.id));
       confirmation.current?.close();
       importButton.current?.focus({ preventScroll: true });
@@ -174,20 +176,7 @@ export function Home({
     <main className="library">
       <header>
         <strong>Lesy</strong>
-        <button disabled aria-label="User">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="23"
-            height="23"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-          >
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21a8 7 0 0 1 16 0" />
-          </svg>
-        </button>
+        <User />
       </header>
       <h1>Library</h1>
       {error && <aside role="alert">{error}</aside>}

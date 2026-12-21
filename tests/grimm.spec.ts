@@ -19,7 +19,18 @@ for (const source of ["Library", "Files"]) {
     const requests: string[] = [];
     page.on("request", (r) => {
       const url = new URL(r.url());
-      if (url.hostname !== "127.0.0.1" || url.pathname.startsWith("/api/"))
+      // The only API traffic permitted on startup is the same-origin, empty configuration GET.
+      if (
+        r.method() === "GET" &&
+        r.url() === "http://127.0.0.1:5173/api/help" &&
+        !r.postData()
+      )
+        return;
+      if (
+        url.hostname !== "127.0.0.1" ||
+        url.pathname.startsWith("/api/") ||
+        r.method() !== "GET"
+      )
         requests.push(url.pathname);
     });
     await page.goto("/");

@@ -14,18 +14,32 @@ Cancel a pending hold on movement, cancellation or a second pointer. Suppress th
 
 ## Library and reading journeys
 
-Use one reader and one Library in every build. Account design, login, remote assistance and spending limits are deferred. Keep all reading and selection local.
+Use one reader and one Library in every build. Reading and import always work locally without an account. Only the optional contextual help uses sign-in.
 
 | ID | Given | When | Then |
 | --- | --- | --- | --- |
-| LIB-1 | A new Library | Open the app on phone or desktop | Samples lists Das letzte Licht and Zwei Märchen first. Imported books has a labeled plus and no invented rows. User is visibly disabled at top right. No practice import, beta or sign-in action. |
+| LIB-1 | A new Library | Open the app on phone or desktop | Samples lists Das letzte Licht and Zwei Märchen first. Imported books has a labeled plus and no invented rows. User opens account controls when available. Otherwise it is disabled. No separate practice or beta flow. |
 | LIB-2 | A sample | Tap its row, open it again or pick the same text through Files | Resume the sample without adding an import. Show only one row for an existing exact copy, using the latest position without erasing either record. Different text with the same title remains separate. |
 | LIB-3 | A local EPUB | Use the plus under Imported books, cancel or confirm deletion | Open Files. Keep new books and their remove actions in Imported books only. Deleting one saved copy leaves all other positions intact. |
 | LIB-4 | Any book | Open, turn, jump, resize, reload or reach the last page | The full row opens the book. Show a small decorative arrow and saved-word percentage, starting at 0% and reaching 100% on the final page. Resume by word after reflow. No start or continue labels. |
 | HELP-1 | A readable page | Tap the running title, chapter line, EPUB heading or ordinary text once | No selection, controls or page movement. Only actual contents links navigate. |
 | HELP-4 | Reading text | Double-tap a word or hold a paragraph | Highlight the precise selection. Offer keyboard and screen-reader selection separately from the title. Dismiss with ×, backdrop, Escape or a downward handle drag. Restore focus and place. |
-| HELP-6 | A selection | Read the sheet or switch paragraph tabs | Keep Vocabulary, Hints and Translation in that order. Explain unavailability. No canned answers, sign-in, submission or network requests. |
+| HELP-6 | A selection | Read the sheet or switch paragraph tabs | Keep Vocabulary, Hints and Translation in that order. Explain unavailability. Never invent results or submit on selection or tab change. |
 | TURN-2 | The reader | Tap the contents icon or Lesy | Full-page Contents opens at the active chapter. Jump or close without moving. Lesy returns to the grouped Library. |
+
+### Contextual help
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| AI-1 | A new browser | Open a book | One dismissible tip describes both gestures. Keep text and page turns available. |
+| AI-2 | No session | Choose User or deliberately ask for help | Verify an email code. Support invalid code, retry, cancel and sign-out. Preserve selection and page. Sign-in sends no book text. |
+| AI-3 | Verified reader | Approve a lookup after disclosure | Send only this paragraph and optional word offsets. Show pending, then the contextual word alone or Vocabulary, Hints and Translation. Leave the sheet dismissible and ignore stale responses. |
+| AI-4 | Same browser and account | Open the paragraph, a covered word or another tab | Reuse the one result across those views without another charge. An uncovered word requires a new explicit request. Clear private results on sign-out. |
+| AI-5 | Signed in | Open User or help | Show remaining successful lookups out of 30 and reset at Berlin midnight. Distinguish personal and shared exhaustion. Keep reading and cached results available. |
+| AI-6 | Concurrent, invalid or failed requests | Attempt a lookup | Verify identity and consent. Reserve before dispatch. Permit one pending generation per user. Enforce a lifetime $2 shared ceiling. A failed answer costs no daily lookup. Retain uncertain spend and require manual retry. |
+| AI-7 | Missing configuration or unverified privacy, pricing or cap | Attempt a lookup | No generation. Show an honest unavailable state. No automatic fallback. Only the protected staging branch can dispatch. |
+
+Plan to reuse the selection sheet, validate one structured response and test the budget against concurrent database transactions. Primary risks are sending text too early, stale selection or account results, and uncertain charges. No production activation, automatic invitations, other login methods, remote book storage or dictionary service.
 
 ### Opening a book
 

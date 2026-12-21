@@ -7,7 +7,11 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
 }) => {
   const calls: string[] = [];
   page.on("request", (r) => {
-    if (r.method() !== "GET" || r.url().includes("/api/")) calls.push(r.url());
+    if (
+      r.method() !== "GET" ||
+      (r.url().includes("/api/") && !r.url().endsWith("/api/help"))
+    )
+      calls.push(r.url());
   });
   await page.goto("/");
   await page.getByText("Das letzte Licht", { exact: true }).tap();
