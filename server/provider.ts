@@ -152,8 +152,10 @@ const envelope = z.object({
     .max(3),
 });
 export class GenerationFailure extends Error {
-  constructor(readonly stage: string) {
+  readonly stage: string;
+  constructor(stage: string) {
     super("Generation failed");
+    this.stage = stage;
   }
 }
 export async function generate(q: Query, key: string, transport: typeof fetch) {
