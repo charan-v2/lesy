@@ -197,6 +197,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
   ).toBeUndefined();
   expect(transport).not.toHaveBeenCalled();
   expect(await check(env, transport)).toEqual({
+    enrollmentOnly: false,
     nonRenewingTwoDollarCap: true,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
@@ -514,5 +515,27 @@ it("AI-10 · verified password AMR is confined to one confirmed test account and
     expect(transport).not.toHaveBeenCalled();
   } finally {
     vi.restoreAllMocks();
+  }
+});
+
+it("AI-9 · preflight verifies enrollment without exposing the operator", async () => {
+  const base = {
+    ...env,
+    LESY_SMOKE_OPERATOR: "enroll",
+    LESY_EMAIL_OTP: undefined,
+    LESY_ROUTE_APPROVAL: undefined,
+  };
+  const offline = async (): Promise<Response> => {
+    throw Error();
+  };
+  expect((await check(base, offline))?.enrollmentOnly).toBe(true);
+  for (const change of [
+    { LESY_SMOKE_OPERATOR: "password:" + actor },
+    { LESY_EMAIL_OTP: "verified" },
+    { LESY_ROUTE_APPROVAL: "enabled" },
+  ]) {
+    const flags = await check({ ...base, ...change }, offline);
+    expect(flags?.enrollmentOnly).toBe(false);
+    expect(JSON.stringify(flags)).not.toContain(actor);
   }
 });

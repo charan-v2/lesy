@@ -14,6 +14,10 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   const cap = await credit(key, transport).catch(() => null);
   const route = await routeStatus(key, transport).catch(() => null);
   return {
+    enrollmentOnly:
+      env.LESY_SMOKE_OPERATOR === "enroll" &&
+      !env.LESY_EMAIL_OTP &&
+      !env.LESY_ROUTE_APPROVAL,
     nonRenewingTwoDollarCap: !!cap,
     unusedTwoDollars: cap?.pristine === true,
     eligibleNoSafetyRetention: route?.eligible === true,
