@@ -148,6 +148,9 @@ export async function serve(
             console.warn(
               "Lesy operator failure",
               error instanceof GenerationFailure ? error.stage : "unknown",
+              error instanceof GenerationFailure
+                ? (error.completion ?? null)
+                : null,
             );
             await meter("failed", ticket);
             return fail(502);

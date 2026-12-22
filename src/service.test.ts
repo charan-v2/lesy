@@ -48,7 +48,7 @@ const route = {
   status: 0,
   safety_retention: false,
   pricing: { prompt: "0.0000003", completion: "0.0000015" },
-  supported_parameters: ["structured_outputs"],
+  supported_parameters: ["structured_outputs", "max_tokens", "reasoning"],
 };
 const credit = {
   limit: 2,
@@ -248,6 +248,8 @@ it("AI-7 · reject recurring or used initial keys, Safety Retention and missing 
     { safety_retention: true },
     { safety_retention: undefined },
     { supported_parameters: [] },
+    { supported_parameters: ["structured_outputs", "max_tokens"] },
+    { supported_parameters: ["structured_outputs", "reasoning"] },
     { pricing: { prompt: "1" } },
   ]) {
     const { provider, send, calls } = harness();
@@ -295,6 +297,8 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
       },
     },
   });
+  expect(body.reasoning).toEqual({ enabled: false });
+  expect(body.thinking).toBeUndefined();
   expect(body.instructions).not.toContain("Upload");
   expect(body.tools).toBeUndefined();
   expect(JSON.parse(body.input)).toEqual({
@@ -711,4 +715,71 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
   expect(JSON.parse(JSON.parse(provider.body).input).paragraph).toBe(
     q.paragraph,
   );
+});
+
+it("AI-12 · never accept truncation or expose provider details", async () => {
+  const { generate } = await import("../server/provider.ts");
+  const message = {
+    type: "message",
+    role: "assistant",
+    status: "completed",
+    content: [{ type: "output_text", text: JSON.stringify(answer) }],
+  };
+  const raw = {
+    model: route.model_id,
+    status: "incomplete",
+    incomplete_details: { reason: "max_output_tokens", detail: "private" },
+    usage: {
+      cost: 0.002454,
+      input_tokens: 180,
+      output_tokens: 1600,
+      output_tokens_details: { reasoning_tokens: 1600 },
+    },
+    output: [{ type: "reasoning", summary: "private" }],
+  };
+  for (const output of [raw.output, [message]]) {
+    const transport = vi.fn(async () => Response.json({ ...raw, output }));
+    await expect(generate(q, "private", transport)).rejects.toMatchObject({
+      stage: "envelope-status",
+      completion: {
+        reason: "max_output_tokens",
+        outputTokens: 1600,
+        reasoningTokens: 1600,
+      },
+    });
+    expect(transport).toHaveBeenCalledOnce();
+  }
+  const bad = async () =>
+    Response.json({
+      ...raw,
+      incomplete_details: { reason: "private" },
+      usage: {
+        output_tokens: "private",
+        output_tokens_details: { reasoning_tokens: 999999 },
+      },
+    });
+  await expect(generate(q, "private", bad)).rejects.toMatchObject({
+    completion: {
+      reason: "unknown",
+      outputTokens: null,
+      reasoningTokens: null,
+    },
+  });
+  for (const change of [
+    { output: [{ ...message, status: "incomplete" }] },
+    { usage: { ...raw.usage, output_tokens: 1601 } },
+    { incomplete_details: { reason: "max_output_tokens" } },
+  ]) {
+    await expect(
+      generate(q, "private", async () =>
+        Response.json({
+          ...raw,
+          status: "completed",
+          incomplete_details: null,
+          output: [message],
+          ...change,
+        }),
+      ),
+    ).rejects.toThrow("Generation failed");
+  }
 });
