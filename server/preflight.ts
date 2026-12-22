@@ -19,6 +19,7 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
       !env.LESY_EMAIL_OTP &&
       !env.LESY_ROUTE_APPROVAL,
     nonRenewingTwoDollarCap: !!cap,
+    keyUsageMicros: cap?.usageMicros ?? null,
     unusedTwoDollars: cap?.pristine === true,
     eligibleNoSafetyRetention: route?.eligible === true,
     alternatives: route?.alternatives ?? [],

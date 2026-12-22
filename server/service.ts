@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { allowance, consent, request, target } from "../src/help.ts";
-import { credit, eligible, generate, routeStatus } from "./provider.ts";
+import {
+  credit,
+  eligible,
+  generate,
+  GenerationFailure,
+  routeStatus,
+} from "./provider.ts";
 import { authenticatedUser } from "./access.ts";
 import { boundedJson, headers, fail } from "./http.ts";
 import { withDatabase, type Database } from "./database.ts";
@@ -79,7 +85,8 @@ export async function serve(
         return fail(403);
       // Some runtimes expose a zero-byte POST as an empty stream.
       if (req.body) {
-        for await (const chunk of req.body) if (chunk.byteLength) return fail(403);
+        for await (const chunk of req.body)
+          if (chunk.byteLength) return fail(403);
       }
       const token = /^Bearer (\S{1,8192})$/.exec(
         req.headers.get("authorization") ?? "",
@@ -120,7 +127,11 @@ export async function serve(
               key,
               transport,
             );
-          } catch {
+          } catch (error) {
+            console.warn(
+              "Lesy operator failure",
+              error instanceof GenerationFailure ? error.stage : "unknown",
+            );
             await meter("failed", ticket);
             return fail(502);
           }

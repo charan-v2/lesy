@@ -34,6 +34,7 @@ export async function credit(key: string, transport: typeof fetch) {
     })
     .parse(await metadata("key", key, transport));
   return {
+    usageMicros: Math.ceil(data.usage * 1e6),
     pristine: data.usage === 0 && data.limit_remaining === 2,
     available: data.limit_remaining >= 0.32,
   };
@@ -150,56 +151,100 @@ const envelope = z.object({
     )
     .max(3),
 });
+export class GenerationFailure extends Error {
+  constructor(readonly stage: string) {
+    super("Generation failed");
+  }
+}
 export async function generate(q: Query, key: string, transport: typeof fetch) {
-  const res = await transport(base + "responses", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + key,
-      "Content-Type": "application/json",
-    },
-    redirect: "error",
-    signal: AbortSignal.timeout(30000),
-    body: JSON.stringify({
-      model,
-      store: false,
-      stream: false,
-      max_output_tokens: 1600,
-      provider: {
-        only: ["cohere/fp8"],
-        order: ["cohere/fp8"],
-        allow_fallbacks: false,
-        require_parameters: true,
-        data_collection: "deny",
-        zdr: true,
-        max_price: { prompt: 0.3, completion: 1.5, request: 0 },
+  let stage = "input";
+  try {
+    const selected = target(q);
+    stage = "transport";
+    const res = await transport(base + "responses", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + key,
+        "Content-Type": "application/json",
       },
-      instructions,
-      input: JSON.stringify({
-        paragraph: q.paragraph,
-        selected: target(q),
-        words: tokens(q).map((w) => w.segment),
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({
+        model,
+        store: false,
+        stream: false,
+        max_output_tokens: 1600,
+        provider: {
+          only: ["cohere/fp8"],
+          order: ["cohere/fp8"],
+          allow_fallbacks: false,
+          require_parameters: true,
+          data_collection: "deny",
+          zdr: true,
+          max_price: { prompt: 0.3, completion: 1.5, request: 0 },
+        },
+        instructions,
+        input: JSON.stringify({
+          paragraph: q.paragraph,
+          selected,
+          words: tokens(q).map((w) => w.segment),
+        }),
+        text: {
+          format: {
+            type: "json_schema",
+            name: "reading",
+            strict: true,
+            schema,
+          },
+        },
       }),
-      text: {
-        format: { type: "json_schema", name: "reading", strict: true, schema },
-      },
-    }),
-  });
-  if (
-    !res.ok ||
-    res.redirected ||
-    res.headers.get("content-type")?.split(";")[0] !== "application/json"
-  )
-    throw Error();
-  const { usage, output } = envelope.parse(await boundedJson(res, 65536));
-  const messages = output.filter((o) => o.type === "message");
-  if (messages.length !== 1) throw Error();
-  const answer = validate(q, JSON.parse(messages[0].content[0].text));
-  // Retain at least full list cost even if cached tokens were discounted.
-  const micros = Math.ceil(
-    Math.max(
-      usage.cost * 1e6,
-      usage.input_tokens * 0.3 + usage.output_tokens * 1.5,
-    ),
-  );
-  return { answer, micros };
+    });
+    if (!res.ok) throw new GenerationFailure("http-" + res.status);
+    stage = "content-type";
+    if (
+      res.redirected ||
+      res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+        "application/json"
+    )
+      throw Error();
+    stage = "response-json";
+    const raw = await boundedJson(res, 65536);
+    if (raw && typeof raw === "object" && "error" in raw && raw.error)
+      throw new GenerationFailure("upstream-error");
+    const parsed = envelope.safeParse(raw);
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      stage =
+        field === "model" ||
+        field === "status" ||
+        field === "usage" ||
+        field === "output"
+          ? "envelope-" + field
+          : "envelope";
+      throw Error();
+    }
+    const { usage, output } = parsed.data;
+    stage = "message-count";
+    const messages = output.filter((o) => o.type === "message");
+    if (messages.length !== 1) throw Error();
+    stage = "answer-json";
+    const value = JSON.parse(messages[0].content[0].text);
+    stage = "answer-schema";
+    const structured = format.parse(value);
+    stage = "answer-validation";
+    const answer = validate(q, structured);
+    // Retain at least full list cost even if cached tokens were discounted.
+    const micros = Math.ceil(
+      Math.max(
+        usage.cost * 1e6,
+        usage.input_tokens * 0.3 + usage.output_tokens * 1.5,
+      ),
+    );
+    return { answer, micros };
+  } catch (error) {
+    if (error instanceof GenerationFailure) throw error;
+    if (error instanceof Error && error.name === "TimeoutError")
+      stage = "timeout";
+    throw new GenerationFailure(stage);
+  }
 }

@@ -74,3 +74,5 @@ AI-9 · Given protected staging with operator enrollment enabled, when the owner
 AI-10 · Given a temporary password operator UUID and the dedicated confirmed synthetic identity on staging, when the operator signs in with Supabase password authentication, then show AI-8 consent without generating anything. Reject all other UUIDs, wrong methods, and password sessions on normal reader endpoints. No persistent operator session or reader changes.
 
 AI-9 release check · Given a staging reset, when preflight runs, then report enrollment-only status as a boolean only if the operator setting is exactly enroll and both reader activation settings are absent. Never emit an account identifier or authorize a generation.
+
+AI-8 failure evidence · Given an authenticated fixed sample, when generation fails, record only a fixed failure stage or numeric upstream HTTP status. Never log upstream text, input, tokens, identities or exception details. Preserve the full reservation and one-shot lock. A metadata-only build can report aggregate key usage separately.

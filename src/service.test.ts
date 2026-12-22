@@ -199,6 +199,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
   expect(await check(env, transport)).toEqual({
     enrollmentOnly: false,
     nonRenewingTwoDollarCap: true,
+    keyUsageMicros: 0,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
     alternatives: ["cohere/command-a-plus@cohere/fp8"],
@@ -537,5 +538,62 @@ it("AI-9 · preflight verifies enrollment without exposing the operator", async 
     const flags = await check({ ...base, ...change }, offline);
     expect(flags?.enrollmentOnly).toBe(false);
     expect(JSON.stringify(flags)).not.toContain(actor);
+  }
+});
+
+it("AI-8 · distinguish provider failures without disclosing response details", async () => {
+  const { generate } = await import("../server/provider.ts");
+  const envelope = {
+    model: route.model_id,
+    status: "completed",
+    usage: { cost: 0.001, input_tokens: 50, output_tokens: 20 },
+    output: [
+      {
+        type: "message",
+        role: "assistant",
+        status: "completed",
+        content: [{ type: "output_text", text: "sensitive" }],
+      },
+    ],
+  };
+  const cases: [typeof fetch, string][] = [
+    [
+      async () => {
+        throw Error("sensitive");
+      },
+      "transport",
+    ],
+    [
+      async () => {
+        throw new DOMException("sensitive", "TimeoutError");
+      },
+      "timeout",
+    ],
+    [async () => new Response("sensitive", { status: 502 }), "http-502"],
+    [
+      async () => Response.json({ error: { message: "sensitive" } }),
+      "upstream-error",
+    ],
+    [async () => Response.json({ ...envelope, usage: {} }), "envelope-usage"],
+    [async () => Response.json(envelope), "answer-json"],
+    [
+      async () =>
+        Response.json({
+          ...envelope,
+          output: [
+            {
+              ...envelope.output[0],
+              content: [{ type: "output_text", text: "{}" }],
+            },
+          ],
+        }),
+      "answer-schema",
+    ],
+  ];
+  for (const [transport, stage] of cases) {
+    await expect(generate(q, "sensitive", transport)).rejects.toMatchObject({
+      stage,
+      message: "Generation failed",
+    });
   }
 });
