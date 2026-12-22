@@ -105,6 +105,30 @@ try {
   assert.equal(winners.filter(Boolean).length, 1);
   assert.equal(await spent(), 640000);
   assert.equal(await recover(first), false);
+  await admin.query(
+    "create schema auth; create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean, deleted_at timestamptz, created_at timestamptz)",
+  );
+  const fresh = crypto.randomUUID();
+  await admin.query(
+    (await readFile("server/final-sample.sql", "utf8")).replace(
+      "__FINAL_UUID__",
+      fresh,
+    ),
+  );
+  const last = "20f5adb0-a868-4a47-a7dc-b8eb7dcad65b";
+  const final = async (c, user = fresh, id = last, reserve = true) =>
+    (
+      await c.query("select lesy_meter.final_sample($1,$2,$3) as ok", [
+        user,
+        id,
+        reserve,
+      ])
+    ).rows[0].ok;
+  await admin.query(
+    "insert into auth.users values($1,'lesy-smoke-final@example.invalid',now(),false,null,now())",
+    [fresh],
+  );
+  assert.equal(await final(first), false);
   await call(first, operator, "failed", recovery);
   assert.equal(await recover(first), false);
   assert.equal(await spent(), 640000);
@@ -118,6 +142,33 @@ try {
   );
   console.log(
     "AI-11 passed: 8 contenders, one reservation, original hold retained, replay denied",
+  );
+  assert.equal(await final(first, operator), false);
+  assert.equal(await final(first, crypto.randomUUID()), false);
+  assert.equal(await final(first, fresh, recovery), false);
+  await admin.query("update lesy_meter.pool set micros=1800000");
+  assert.equal(await final(first), false);
+  await admin.query("update lesy_meter.pool set micros=640000");
+  await admin.query(
+    "update lesy_meter.attempts set state='success' where id=$1",
+    [ticket],
+  );
+  assert.equal(await final(first), false);
+  await admin.query(
+    "update lesy_meter.attempts set state='failed' where id=$1",
+    [ticket],
+  );
+  assert.equal(await final(first, fresh, last, false), true);
+  assert.equal(await spent(), 640000);
+  const grants = await Promise.all(workers.map((c) => final(c)));
+  assert.equal(grants.filter(Boolean).length, 1);
+  assert.equal(await spent(), 960000);
+  assert.equal(await final(first), false);
+  await call(first, fresh, "failed", last);
+  assert.equal(await final(first), false);
+  assert.equal(await spent(), 960000);
+  console.log(
+    "AI-13 passed: one of eight, both prior holds preserved, no repeat",
   );
   for (let n = 0; n < 29; n++) {
     const id = crypto.randomUUID();

@@ -1,4 +1,9 @@
-import { schemaRecovery } from "./recovery.ts";
+import {
+  schemaRecovery,
+  finalOwner,
+  finalSample,
+  finalBudget,
+} from "./recovery.ts";
 import { withDatabase } from "./database.ts";
 // Staging build log contains flags and public candidate route names. No inference or auth calls.
 // Explicitly check again at request time. A build is never authorization.
@@ -16,9 +21,11 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   const route = await routeStatus(key, transport).catch(() => null);
   return {
     enrollmentOnly:
+      !env.LESY_FINAL_OPERATOR_UUID &&
       env.LESY_SMOKE_OPERATOR === "enroll" &&
       !env.LESY_EMAIL_OTP &&
       !env.LESY_ROUTE_APPROVAL,
+    finalBudgetReady: !!cap && finalBudget(cap),
     nonRenewingTwoDollarCap: !!cap,
     keyUsageMicros: cap?.usageMicros ?? null,
     unusedTwoDollars: cap?.pristine === true,
@@ -61,7 +68,15 @@ if (import.meta.main) {
             !process.env.LESY_EMAIL_OTP &&
             !process.env.LESY_ROUTE_APPROVAL &&
             (await schemaRecovery(db, operator, false));
+          const id = finalOwner(process.env);
+          const finalReady =
+            !!id &&
+            result.sampleReady === true &&
+            result.keyUsageMicros === 2454 &&
+            result.finalBudgetReady === true &&
+            (await finalSample(db, id, false));
           return Response.json({
+            finalReady,
             recoveryReady,
             restricted: row.restricted === true,
             ledger: meter.remaining === 30 && meter.resetAt > Date.now() / 1000,

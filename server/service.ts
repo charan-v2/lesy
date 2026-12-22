@@ -1,4 +1,11 @@
-import { recoveryTicket, schemaRecovery } from "./recovery.ts";
+import {
+  recoveryTicket,
+  schemaRecovery,
+  finalOwner,
+  finalTicket,
+  finalSample,
+  finalBudget,
+} from "./recovery.ts";
 import { z } from "zod";
 import { allowance, consent, request, target } from "../src/help.ts";
 import {
@@ -57,10 +64,15 @@ export async function serve(
       !publicKey?.startsWith("sb_publishable_")
     )
       return fail(503);
-    const setting = env.LESY_SMOKE_OPERATOR;
+    const action = req.headers.get("x-lesy-action");
+    const final =
+      action === "operator-final" || action === "operator-final-config";
+    const finalId = finalOwner(env);
+    if (final && !finalId) return fail(403);
+    const setting = final ? "password:" + finalId : env.LESY_SMOKE_OPERATOR;
     const password = setting?.startsWith("password:") === true;
     const owner = password ? setting?.slice("password:".length) : setting;
-    if (req.headers.get("x-lesy-action") === "operator-config") {
+    if (action === "operator-final-config" || action === "operator-config") {
       if (
         req.method !== "GET" ||
         url.search ||
@@ -74,7 +86,7 @@ export async function serve(
     }
     const recovery =
       req.headers.get("x-lesy-action") === "operator-schema-recovery";
-    if (recovery || req.headers.get("x-lesy-action") === "operator-sample") {
+    if (final || recovery || action === "operator-sample") {
       if (
         recovery &&
         (!password || env.LESY_EMAIL_OTP || env.LESY_ROUTE_APPROVAL)
@@ -89,9 +101,11 @@ export async function serve(
         req.method !== "POST" ||
         req.headers.get("origin") !== url.origin ||
         req.headers.get("x-lesy-consent") !==
-          (recovery
-            ? "one-schema-recovery-cohere-zdr"
-            : "one-original-sample-cohere-zdr")
+          (final
+            ? "one-final-cohere-zdr"
+            : recovery
+              ? "one-schema-recovery-cohere-zdr"
+              : "one-original-sample-cohere-zdr")
       )
         return fail(403);
       // Some runtimes expose a zero-byte POST as an empty stream.
@@ -110,6 +124,7 @@ export async function serve(
           token[1],
           transport,
           password ? owner : undefined,
+          final,
         )) !== owner
       )
         return fail(403);
@@ -119,20 +134,25 @@ export async function serve(
         async (db) => {
           const meter = ledger(db, owner);
           const status = await meter("status");
-          if (status.pristine === recovery || status.code !== "ok")
+          if (status.pristine === (recovery || final) || status.code !== "ok")
             return fail(409);
+          const cap = await credit(key, transport);
           if (
-            !(await credit(key, transport)).pristine ||
+            !(final ? finalBudget(cap) : cap.pristine) ||
             !(await routeStatus(key, transport)).sampleReady
           )
             return fail(503);
           // Global permanent ticket. Every deployment and operator shares it.
-          const ticket = recovery
-            ? recoveryTicket
-            : "5a21a57b-7fd0-4263-a073-85a1d62a223a";
-          const reserved = recovery
-            ? await schemaRecovery(db, owner, true)
-            : (await meter("reserve", ticket)).code === "ok";
+          const ticket = final
+            ? finalTicket
+            : recovery
+              ? recoveryTicket
+              : "5a21a57b-7fd0-4263-a073-85a1d62a223a";
+          const reserved = final
+            ? await finalSample(db, owner, true)
+            : recovery
+              ? await schemaRecovery(db, owner, true)
+              : (await meter("reserve", ticket)).code === "ok";
           if (!reserved) return fail(409);
           let result;
           try {

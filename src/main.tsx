@@ -619,7 +619,11 @@ if (params.get("operator") === "1") {
   history.replaceState(null, "", "/");
   void import("./Operator").then(({ Operator }) =>
     root.render(
-      <Operator code={code} recovery={params.get("recovery") === "1"} />,
+      <Operator
+        final={params.get("final") === "1"}
+        code={code}
+        recovery={params.get("recovery") === "1"}
+      />,
     ),
   );
 } else {

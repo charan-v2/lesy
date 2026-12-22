@@ -11,3 +11,34 @@ export async function schemaRecovery(
   );
   return result.rows[0]?.allowed === true;
 }
+
+export const finalTicket = "20f5adb0-a868-4a47-a7dc-b8eb7dcad65b";
+export function finalOwner(env: NodeJS.ProcessEnv) {
+  if (
+    env.LESY_SMOKE_OPERATOR !== "enroll" ||
+    env.LESY_EMAIL_OTP ||
+    env.LESY_ROUTE_APPROVAL
+  )
+    return undefined;
+  const id = env.LESY_FINAL_OPERATOR_UUID;
+  return id &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+      id,
+    )
+    ? id
+    : undefined;
+}
+export function finalBudget(cap: { usageMicros: number; available: boolean }) {
+  return cap.available && cap.usageMicros === 2454;
+}
+export async function finalSample(
+  db: Database,
+  owner: string,
+  reserve: boolean,
+) {
+  const result = await db.query(
+    "select lesy_meter.final_sample($1,$2,$3) as allowed",
+    [owner, finalTicket, String(reserve)],
+  );
+  return result.rows[0]?.allowed === true;
+}

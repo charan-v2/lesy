@@ -1,12 +1,14 @@
-import { testEmail } from "./operatorIdentity";
+import { testEmail, finalEmail } from "./operatorIdentity";
 import { AuthClient } from "@supabase/auth-js";
 import { useState, useEffect, useRef } from "react";
 
 const key = "lesy.operator";
 const verifier = key + "-code-verifier";
-async function client() {
+async function client(final: boolean) {
   const cfg = await fetch("/api/help", {
-    headers: { "x-lesy-action": "operator-config" },
+    headers: {
+      "x-lesy-action": final ? "operator-final-config" : "operator-config",
+    },
     redirect: "error",
     cache: "no-store",
   });
@@ -41,18 +43,21 @@ async function client() {
 export function Operator({
   code,
   recovery,
+  final,
 }: {
   code: string | null;
   recovery: boolean;
+  final: boolean;
 }) {
   const auth = useRef<InstanceType<typeof AuthClient> | null>(null);
   const locked = useRef(false);
   const [phase, set] = useState("Checking access…");
   useEffect(() => {
     void (async () => {
-      const { auth: c, password } = await client();
+      const { auth: c, password } = await client(final);
       auth.current = c;
-      if (recovery && password !== true) throw Error();
+      if ((final && recovery) || ((recovery || final) && password !== true))
+        throw Error();
       if (password === true) {
         if (code !== null) throw Error();
         set("password");
@@ -78,7 +83,7 @@ export function Operator({
     set("Signing in…");
     try {
       const { data, error } = await auth.current!.signInWithPassword({
-        email: testEmail,
+        email: final ? finalEmail : testEmail,
         password,
       });
       if (error || !data.session) throw Error();
@@ -117,12 +122,16 @@ export function Operator({
         signal: AbortSignal.timeout(60000),
         headers: {
           authorization: "Bearer " + session.access_token,
-          "x-lesy-action": recovery
-            ? "operator-schema-recovery"
-            : "operator-sample",
-          "x-lesy-consent": recovery
-            ? "one-schema-recovery-cohere-zdr"
-            : "one-original-sample-cohere-zdr",
+          "x-lesy-action": final
+            ? "operator-final"
+            : recovery
+              ? "operator-schema-recovery"
+              : "operator-sample",
+          "x-lesy-consent": final
+            ? "one-final-cohere-zdr"
+            : recovery
+              ? "one-schema-recovery-cohere-zdr"
+              : "one-original-sample-cohere-zdr",
         },
       });
       if (!result.ok) {
@@ -163,7 +172,7 @@ export function Operator({
             void login(password);
           }}
         >
-          <p>{testEmail}</p>
+          <p>{final ? finalEmail : testEmail}</p>
           <label>
             Operator password{" "}
             <input type="password" required autoComplete="off" />
@@ -190,7 +199,11 @@ export function Operator({
             $2 budget.
           </p>
           <button style={{ padding: 14 }} onClick={() => void run()}>
-            {recovery ? "Run one paid recovery sample" : "Run one paid sample"}
+            {final
+              ? "Run final paid sample"
+              : recovery
+                ? "Run one paid recovery sample"
+                : "Run one paid sample"}
           </button>
           <button
             style={{ padding: 14 }}

@@ -125,6 +125,14 @@ function harness() {
     fn({
       async query(_sql, [user, event, id, cost]) {
         expect(user).toBe(actor);
+        if (_sql.includes("final_sample")) {
+          expect(event).toBe("20f5adb0-a868-4a47-a7dc-b8eb7dcad65b");
+          expect(id).toBe("true");
+          calls.push("final");
+          return {
+            rows: [{ allowed: provider.recovery && provider.code === "ok" }],
+          };
+        }
         if (_sql.includes("schema_recovery")) {
           expect(event).toBe("c647fbec-a637-427b-9bb0-459ba4bbacea");
           expect(id).toBe("true");
@@ -207,6 +215,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
   expect(transport).not.toHaveBeenCalled();
   expect(await check(env, transport)).toEqual({
     enrollmentOnly: false,
+    finalBudgetReady: false,
     nonRenewingTwoDollarCap: true,
     keyUsageMicros: 0,
     unusedTwoDollars: true,
@@ -492,6 +501,20 @@ it("AI-10 · verified password AMR is confined to one confirmed test account and
       );
     expect(await identify()).toBeNull();
     expect(await identify(actor)).toBe(actor);
+    const finalAuth = () =>
+      authenticatedUser(
+        env.SUPABASE_URL,
+        env.SUPABASE_PUBLISHABLE_KEY,
+        "fixture",
+        transport,
+        actor,
+        true,
+      );
+    expect(await finalAuth()).toBeNull();
+    user.email = "lesy-smoke-final@example.invalid";
+    expect(await finalAuth()).toBe(actor);
+    expect(await identify(actor)).toBeNull();
+    user.email = "lesy-smoke@example.invalid";
     expect(await identify(crypto.randomUUID())).toBeNull();
     const config = { ...env, LESY_SMOKE_OPERATOR: "password:" + actor };
     expect((await serve(post(), config, transport)).status).toBe(401);
@@ -782,4 +805,70 @@ it("AI-12 · never accept truncation or expose provider details", async () => {
       ),
     ).rejects.toThrow("Generation failed");
   }
+});
+
+it("AI-13 · require a dedicated final identity, consent, pinned route and single grant", async () => {
+  const { send, calls, provider } = harness();
+  const cfg = {
+    ...env,
+    LESY_EMAIL_OTP: "",
+    LESY_ROUTE_APPROVAL: "",
+    LESY_SMOKE_OPERATOR: "enroll",
+    LESY_FINAL_OPERATOR_UUID: actor,
+  };
+  const invoke = (body?: string, consent = "one-final-cohere-zdr") =>
+    new Request(origin + "/api/help", {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer fixture",
+        "x-lesy-action": "operator-final",
+        "x-lesy-consent": consent,
+      },
+      body,
+    });
+  for (const change of [
+    { LESY_FINAL_OPERATOR_UUID: undefined },
+    { LESY_FINAL_OPERATOR_UUID: "invalid" },
+    { LESY_FINAL_OPERATOR_UUID: crypto.randomUUID() },
+    { LESY_SMOKE_OPERATOR: "password:" + actor },
+    { VERCEL_ENV: "production" },
+    { VERCEL_GIT_COMMIT_REF: "main" },
+    { LESY_EMAIL_OTP: "verified" },
+    { LESY_ROUTE_APPROVAL: "enabled" },
+  ]) {
+    expect((await send(invoke(), { ...cfg, ...change })).ok).toBe(false);
+  }
+  expect((await send(invoke("text"), cfg)).status).toBe(403);
+  expect(
+    (await send(invoke(undefined, "one-schema-recovery-cohere-zdr"), cfg))
+      .status,
+  ).toBe(403);
+  expect((await send(invoke(), cfg, crypto.randomUUID())).status).toBe(403);
+  expect(calls).toEqual([]);
+  expect((await send(invoke(), cfg)).status).toBe(409);
+  provider.recovery = true;
+  expect((await send(invoke(), cfg)).status).toBe(503);
+  provider.credit.usage = 0.002454;
+  provider.credit.limit_remaining = 0.31;
+  expect((await send(invoke(), cfg)).status).toBe(503);
+  provider.credit.limit_remaining = 1.997546;
+  provider.route.safety_retention = true;
+  expect((await send(invoke(), cfg)).status).toBe(503);
+  provider.route.safety_retention = false;
+  provider.code = "duplicate";
+  expect((await send(invoke(), cfg)).status).toBe(409);
+  expect(calls).not.toContain("dispatch");
+  provider.code = "ok";
+  expect((await send(invoke(), cfg)).status).toBe(200);
+  expect(calls.slice(-3)).toEqual(["final", "dispatch", "success"]);
+  const body = JSON.parse(provider.body);
+  expect(body.reasoning).toEqual({ enabled: false });
+  expect(JSON.parse(body.input)).toMatchObject({
+    paragraph: q.paragraph,
+    selected: 1,
+  });
+  provider.code = "duplicate";
+  expect((await send(invoke(), cfg)).status).toBe(409);
+  expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
 });
