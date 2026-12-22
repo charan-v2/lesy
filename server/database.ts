@@ -1,3 +1,4 @@
+import { poolerCA } from "./supabase-ca.ts";
 import { Client } from "pg";
 import { fail } from "./http.ts";
 export type Database = {
@@ -43,7 +44,7 @@ export async function withDatabase(
             database: "postgres",
             user: url.username,
             password: decodeURIComponent(url.password),
-            ssl: { rejectUnauthorized: true },
+            ssl: { ca: poolerCA, rejectUnauthorized: true },
             connectionTimeoutMillis: 5000,
             query_timeout: 5000,
           });
