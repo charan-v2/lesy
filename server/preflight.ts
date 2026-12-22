@@ -28,6 +28,11 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
 if (import.meta.main) {
   const result = await check(process.env, fetch);
   if (result) {
+    try {
+      const ca = await fetch("https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt", { redirect: "error", signal: AbortSignal.timeout(5000) });
+      const cert = new (await import("node:crypto")).X509Certificate(await ca.text());
+      if (ca.ok && cert.ca && cert.verify(cert.publicKey)) console.info("Lesy public root", cert.raw.toString("base64"));
+    } catch { console.info("Lesy public root unavailable"); }
     console.info("Lesy preflight", JSON.stringify(result));
     const ref = process.env.SUPABASE_URL?.match(
       /^https:\/\/([a-z0-9]+)\.supabase\.co$/,
