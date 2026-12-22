@@ -373,7 +373,7 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
   expect((await send(invoke(), config)).status).toBe(503);
   expect(calls).not.toContain("dispatch");
   provider.route.safety_retention = false;
-  const result = await send(invoke(), config);
+  const result = await send(invoke(""), config);
   expect(await result.json()).toEqual({
     verb: true,
     translation: true,
@@ -423,4 +423,96 @@ it("AI-9 · operator enrollment cannot enable reader OTP or spend", async () => 
       )
     ).status,
   ).toBe(403);
+});
+
+it("AI-10 · only a configured synthetic UUID gets the password form", async () => {
+  const req = new Request(origin + "/api/help", {
+    headers: { "x-lesy-action": "operator-config" },
+  });
+  for (const id of [
+    "password:",
+    "password:enroll",
+    "password:" + actor + ":other",
+  ])
+    expect((await serve(req, { ...env, LESY_SMOKE_OPERATOR: id })).status).toBe(
+      404,
+    );
+  const res = await serve(req, {
+    ...env,
+    LESY_SMOKE_OPERATOR: "password:" + actor,
+  });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({
+    authUrl: env.SUPABASE_URL,
+    publicKey: env.SUPABASE_PUBLISHABLE_KEY,
+    password: true,
+  });
+});
+
+it("AI-10 · verified password AMR is confined to one confirmed test account and one endpoint", async () => {
+  const { AuthClient } = await import("@supabase/auth-js");
+  const user = {
+    id: actor,
+    email: "lesy-smoke@example.invalid",
+    email_confirmed_at: "confirmed",
+  };
+  const claims = { sub: actor, amr: [{ method: "password" }] };
+  vi.spyOn(AuthClient.prototype, "getUser").mockResolvedValue({
+    data: { user },
+    error: null,
+  } as never);
+  vi.spyOn(AuthClient.prototype, "getClaims").mockResolvedValue({
+    data: { claims },
+    error: null,
+  } as never);
+  try {
+    const transport = vi.fn<typeof fetch>();
+    const identify = (id?: string) =>
+      authenticatedUser(
+        env.SUPABASE_URL,
+        env.SUPABASE_PUBLISHABLE_KEY,
+        "fixture",
+        transport,
+        id,
+      );
+    expect(await identify()).toBeNull();
+    expect(await identify(actor)).toBe(actor);
+    expect(await identify(crypto.randomUUID())).toBeNull();
+    const config = { ...env, LESY_SMOKE_OPERATOR: "password:" + actor };
+    expect((await serve(post(), config, transport)).status).toBe(401);
+    const op = () =>
+      new Request(origin + "/api/help", {
+        method: "POST",
+        headers: {
+          origin,
+          authorization: "Bearer fixture",
+          "x-lesy-action": "operator-sample",
+          "x-lesy-consent": "one-original-sample-cohere-zdr",
+        },
+      });
+    const run = vi.fn(async () => new Response(null, { status: 204 }));
+    expect((await serve(op(), config, transport, run)).status).toBe(204);
+    expect(
+      (
+        await serve(
+          op(),
+          { ...config, LESY_SMOKE_OPERATOR: actor },
+          transport,
+          run,
+        )
+      ).status,
+    ).toBe(403);
+    claims.amr[0].method = "otp";
+    expect(await identify(actor)).toBeNull();
+    claims.amr[0].method = "password";
+    user.email = "other@example.invalid";
+    expect(await identify(actor)).toBeNull();
+    user.email = "lesy-smoke@example.invalid";
+    user.email_confirmed_at = "";
+    expect(await identify(actor)).toBeNull();
+    expect(run).toHaveBeenCalledOnce();
+    expect(transport).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
 });

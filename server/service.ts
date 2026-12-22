@@ -50,20 +50,22 @@ export async function serve(
       !publicKey?.startsWith("sb_publishable_")
     )
       return fail(503);
+    const setting = env.LESY_SMOKE_OPERATOR;
+    const password = setting?.startsWith("password:") === true;
+    const owner = password ? setting?.slice("password:".length) : setting;
     if (req.headers.get("x-lesy-action") === "operator-config") {
       if (
         req.method !== "GET" ||
         url.search ||
         !(
           env.LESY_SMOKE_OPERATOR === "enroll" ||
-          z.uuid().safeParse(env.LESY_SMOKE_OPERATOR).success
+          z.uuid().safeParse(owner).success
         )
       )
         return fail(404);
-      return json({ authUrl, publicKey });
+      return json({ authUrl, publicKey, password });
     }
     if (req.headers.get("x-lesy-action") === "operator-sample") {
-      const owner = env.LESY_SMOKE_OPERATOR;
       if (
         !owner ||
         !z.uuid().safeParse(owner).success ||
@@ -71,17 +73,26 @@ export async function serve(
         !env.LESY_DATABASE_URL ||
         url.search ||
         req.method !== "POST" ||
-        req.body !== null ||
         req.headers.get("origin") !== url.origin ||
         req.headers.get("x-lesy-consent") !== "one-original-sample-cohere-zdr"
       )
         return fail(403);
+      // Some runtimes expose a zero-byte POST as an empty stream.
+      if (req.body) {
+        for await (const chunk of req.body) if (chunk.byteLength) return fail(403);
+      }
       const token = /^Bearer (\S{1,8192})$/.exec(
         req.headers.get("authorization") ?? "",
       );
       if (
         !token ||
-        (await identify(authUrl, publicKey, token[1], transport)) !== owner
+        (await identify(
+          authUrl,
+          publicKey,
+          token[1],
+          transport,
+          password ? owner : undefined,
+        )) !== owner
       )
         return fail(403);
       return await run(

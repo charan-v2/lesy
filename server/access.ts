@@ -1,9 +1,11 @@
+import { testEmail } from "../src/operatorIdentity.ts";
 import { AuthClient } from "@supabase/auth-js";
 export async function authenticatedUser(
   url: string,
   publicKey: string,
   token: string,
   transport: typeof fetch,
+  passwordOperator?: string,
 ) {
   const auth = new AuthClient({
     url: url + "/auth/v1",
@@ -22,12 +24,18 @@ export async function authenticatedUser(
 
   if (error || !data.user?.email_confirmed_at || data.user.is_anonymous)
     return null;
+  if (
+    passwordOperator !== undefined &&
+    (data.user.id !== passwordOperator || data.user.email !== testEmail)
+  )
+    return null;
+  const method = passwordOperator === undefined ? "otp" : "password";
   const claims = await auth.getClaims(token);
   if (
     claims.error ||
     claims.data?.claims.sub !== data.user.id ||
-    !claims.data.claims.amr?.some((a) =>
-      typeof a === "string" ? a === "otp" : a.method === "otp",
+    !claims.data.claims.amr?.some(
+      (a) => (typeof a === "string" ? a : a.method) === method,
     )
   )
     return null;

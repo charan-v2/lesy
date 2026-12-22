@@ -1,3 +1,4 @@
+import { testEmail } from "./operatorIdentity";
 import { AuthClient } from "@supabase/auth-js";
 import { useState, useEffect, useRef } from "react";
 
@@ -10,28 +11,32 @@ async function client() {
     cache: "no-store",
   });
   if (!cfg.ok) throw Error();
-  const { authUrl, publicKey } = await cfg.json();
+  const { authUrl, publicKey, password } = await cfg.json();
   const memory = new Map<string, string>();
-  return new AuthClient({
-    url: authUrl + "/auth/v1",
-    headers: { apikey: publicKey },
-    flowType: "pkce",
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-    storageKey: key,
-    storage: {
-      getItem: (k) =>
-        k === verifier ? localStorage.getItem(k) : (memory.get(k) ?? null),
-      setItem(k, v) {
-        if (k === verifier) localStorage.setItem(k, v);
-        else memory.set(k, v);
+  return {
+    password,
+    auth: new AuthClient({
+      fetch: (url, init) => fetch(url, { ...init, redirect: "error" }),
+      url: authUrl + "/auth/v1",
+      headers: { apikey: publicKey },
+      flowType: "pkce",
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: key,
+      storage: {
+        getItem: (k) =>
+          k === verifier ? localStorage.getItem(k) : (memory.get(k) ?? null),
+        setItem(k, v) {
+          if (k === verifier) localStorage.setItem(k, v);
+          else memory.set(k, v);
+        },
+        removeItem(k) {
+          if (k === verifier) localStorage.removeItem(k);
+          else memory.delete(k);
+        },
       },
-      removeItem(k) {
-        if (k === verifier) localStorage.removeItem(k);
-        else memory.delete(k);
-      },
-    },
-  });
+    }),
+  };
 }
 export function Operator({ code }: { code: string | null }) {
   const auth = useRef<InstanceType<typeof AuthClient> | null>(null);
@@ -39,7 +44,13 @@ export function Operator({ code }: { code: string | null }) {
   const [phase, set] = useState("Checking access…");
   useEffect(() => {
     void (async () => {
-      const c = (auth.current = await client());
+      const { auth: c, password } = await client();
+      auth.current = c;
+      if (password === true) {
+        if (code !== null) throw Error();
+        set("password");
+        return;
+      }
       if (code === null) {
         set("email");
         return;
@@ -54,6 +65,22 @@ export function Operator({ code }: { code: string | null }) {
       ),
     );
   }, [code]);
+  async function login(password: string) {
+    if (locked.current) return;
+    locked.current = true;
+    set("Signing in…");
+    try {
+      const { data, error } = await auth.current!.signInWithPassword({
+        email: testEmail,
+        password,
+      });
+      if (error || !data.session) throw Error();
+      locked.current = false;
+      set("ready");
+    } catch {
+      set("Operator sign-in failed.");
+    }
+  }
   async function send(email: string) {
     if (locked.current) return;
     locked.current = true;
@@ -114,7 +141,25 @@ export function Operator({ code }: { code: string | null }) {
   return (
     <section style={{ padding: 24, maxWidth: 460, margin: "auto" }}>
       <h1>Operator check</h1>
-      {phase === "email" ? (
+      {phase === "password" ? (
+        <form
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const field = e.currentTarget.querySelector("input")!;
+            const password = field.value;
+            field.value = "";
+            void login(password);
+          }}
+        >
+          <p>{testEmail}</p>
+          <label>
+            Operator password{" "}
+            <input type="password" required autoComplete="off" />
+          </label>
+          <button style={{ padding: 14 }}>Sign in for sample</button>
+        </form>
+      ) : phase === "email" ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
