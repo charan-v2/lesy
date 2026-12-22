@@ -17,7 +17,7 @@ const env = {
   OPENROUTER_API_KEY: "test-only",
   LESY_DATABASE_URL: "test-only",
   LESY_EMAIL_OTP: "verified",
-  LESY_ROUTE_APPROVAL: "cohere-fp8-zdr-only-no-logging-v1",
+  LESY_ROUTE_APPROVAL: "nebius-fp8-zdr-only-no-logging-v1",
 };
 const actor = crypto.randomUUID();
 const q = {
@@ -41,14 +41,14 @@ const answer = {
   translation: "He boarded the train.",
 };
 const route = {
-  model_id: "cohere/command-a-plus",
-  provider_name: "Cohere",
-  tag: "cohere/fp8",
-  context_length: 192000,
+  model_id: "qwen/qwen3-30b-a3b-instruct-2507",
+  provider_name: "Nebius",
+  tag: "nebius/fp8",
+  context_length: 262144,
   status: 0,
   safety_retention: false,
-  pricing: { prompt: "0.0000003", completion: "0.0000015" },
-  supported_parameters: ["structured_outputs", "max_tokens", "reasoning"],
+  pricing: { prompt: "0.0000001", completion: "0.0000003" },
+  supported_parameters: ["structured_outputs", "max_tokens", "response_format"],
 };
 const credit = {
   limit: 2,
@@ -95,24 +95,22 @@ function harness() {
       case "https://openrouter.ai/api/v1/endpoints/zdr":
         calls.push("zdr");
         return Response.json({ data: [provider.route] });
-      case "https://openrouter.ai/api/v1/responses": {
+      case "https://openrouter.ai/api/v1/chat/completions": {
         calls.push("dispatch");
         provider.body = String(init?.body);
         if (provider.fail) throw Error("upstream details");
         return Response.json({
           model: route.model_id,
-          status: "completed",
+          provider: "Nebius",
           usage: {
             cost: provider.missingCost ? undefined : 0.001,
-            input_tokens: 600,
-            output_tokens: 300,
+            prompt_tokens: 600,
+            completion_tokens: 300,
           },
-          output: [
+          choices: [
             {
-              type: "message",
-              status: "completed",
-              role: "assistant",
-              content: [{ type: "output_text", text: provider.output }],
+              finish_reason: "stop",
+              message: { role: "assistant", content: provider.output },
             },
           ],
         });
@@ -125,8 +123,8 @@ function harness() {
     fn({
       async query(_sql, [user, event, id, cost]) {
         expect(user).toBe(actor);
-        if (_sql.includes("final_sample")) {
-          expect(event).toBe("20f5adb0-a868-4a47-a7dc-b8eb7dcad65b");
+        if (_sql.includes("model_sample")) {
+          expect(event).toBe("101115cf-8ec5-46e9-93aa-41496a7ca7d7");
           expect(id).toBe("true");
           calls.push("final");
           return {
@@ -220,7 +218,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     keyUsageMicros: 0,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
-    alternatives: ["cohere/command-a-plus@cohere/fp8"],
+    alternatives: ["qwen/qwen3-30b-a3b-instruct-2507@nebius/fp8"],
     sampleReady: true,
     listed: true,
     safetyAffirmed: false,
@@ -288,29 +286,25 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
   const body = JSON.parse(provider.body);
   expect(body).toMatchObject({
     model: route.model_id,
-    max_output_tokens: 1600,
-    store: false,
+    max_tokens: 1600,
     provider: {
-      only: ["cohere/fp8"],
+      only: ["nebius/fp8"],
       allow_fallbacks: false,
       zdr: true,
       require_parameters: true,
       data_collection: "deny",
-      max_price: { prompt: 0.3, completion: 1.5, request: 0 },
+      max_price: { prompt: 0.1, completion: 0.3, request: 0 },
     },
-    text: {
-      format: {
-        strict: true,
-        type: "json_schema",
-        schema: { additionalProperties: false },
-      },
+    response_format: {
+      type: "json_schema",
+      json_schema: { strict: true, schema: { additionalProperties: false } },
     },
   });
-  expect(body.reasoning).toEqual({ enabled: false });
+  expect(body.reasoning).toBeUndefined();
   expect(body.thinking).toBeUndefined();
-  expect(body.instructions).not.toContain("Upload");
+  expect(body.messages[0].content).not.toContain("Upload");
   expect(body.tools).toBeUndefined();
-  expect(JSON.parse(body.input)).toEqual({
+  expect(JSON.parse(body.messages[1].content)).toEqual({
     paragraph,
     selected: 1,
     words: expect.any(Array),
@@ -381,7 +375,7 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
         origin,
         authorization: "Bearer fixture",
         "x-lesy-action": "operator-sample",
-        "x-lesy-consent": "one-original-sample-cohere-zdr",
+        "x-lesy-consent": "one-original-sample-nebius-zdr",
       },
       body,
     });
@@ -403,9 +397,9 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
     translation: true,
     micros: 1000,
   });
-  expect(JSON.parse(JSON.parse(provider.body).input).paragraph).toBe(
-    q.paragraph,
-  );
+  expect(
+    JSON.parse(JSON.parse(provider.body).messages[1].content).paragraph,
+  ).toBe(q.paragraph);
   provider.code = "duplicate";
   expect((await send(invoke(), config)).status).toBe(409);
   expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
@@ -440,7 +434,7 @@ it("AI-9 · operator enrollment cannot enable reader OTP or spend", async () => 
             "x-lesy-action": "operator-sample",
             origin,
             authorization: "Bearer fixture",
-            "x-lesy-consent": "one-original-sample-cohere-zdr",
+            "x-lesy-consent": "one-original-sample-nebius-zdr",
           },
         }),
         config,
@@ -511,7 +505,7 @@ it("AI-10 · verified password AMR is confined to one confirmed test account and
         true,
       );
     expect(await finalAuth()).toBeNull();
-    user.email = "lesy-smoke-final@example.invalid";
+    user.email = "lesy-model@example.invalid";
     expect(await finalAuth()).toBe(actor);
     expect(await identify(actor)).toBeNull();
     user.email = "lesy-smoke@example.invalid";
@@ -525,7 +519,7 @@ it("AI-10 · verified password AMR is confined to one confirmed test account and
           origin,
           authorization: "Bearer fixture",
           "x-lesy-action": "operator-sample",
-          "x-lesy-consent": "one-original-sample-cohere-zdr",
+          "x-lesy-consent": "one-original-sample-nebius-zdr",
         },
       });
     const run = vi.fn(async () => new Response(null, { status: 204 }));
@@ -581,14 +575,12 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
   const { generate } = await import("../server/provider.ts");
   const envelope = {
     model: route.model_id,
-    status: "completed",
-    usage: { cost: 0.001, input_tokens: 50, output_tokens: 20 },
-    output: [
+    provider: "Nebius",
+    usage: { cost: 0.001, prompt_tokens: 50, completion_tokens: 20 },
+    choices: [
       {
-        type: "message",
-        role: "assistant",
-        status: "completed",
-        content: [{ type: "output_text", text: "sensitive" }],
+        finish_reason: "stop",
+        message: { role: "assistant", content: "sensitive" },
       },
     ],
   };
@@ -616,10 +608,10 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
       async () =>
         Response.json({
           ...envelope,
-          output: [
+          choices: [
             {
-              ...envelope.output[0],
-              content: [{ type: "output_text", text: "{}" }],
+              finish_reason: "stop",
+              message: { role: "assistant", content: "{}" },
             },
           ],
         }),
@@ -634,20 +626,20 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
   }
 });
 
-it("AI-3 · Cohere accepts only the supported schema subset on the wire", async () => {
+it("AI-3 · Nebius accepts only the supported schema subset on the wire", async () => {
   const { provider, send } = harness();
   expect((await send()).ok).toBe(true);
   const body = JSON.parse(provider.body);
   expect(body.provider).toMatchObject({
-    only: ["cohere/fp8"],
-    order: ["cohere/fp8"],
+    only: ["nebius/fp8"],
+    order: ["nebius/fp8"],
     allow_fallbacks: false,
     require_parameters: true,
     zdr: true,
     data_collection: "deny",
   });
-  expect(body.text.format.strict).toBe(true);
-  const schema = body.text.format.schema;
+  expect(body.response_format.json_schema.strict).toBe(true);
+  const schema = body.response_format.json_schema.schema;
   expect(
     schema.properties.terms.items.properties.parts.items.properties.id,
   ).toEqual({ type: "integer" });
@@ -698,7 +690,7 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
   };
   const invoke = (
     action = "operator-schema-recovery",
-    consent = "one-schema-recovery-cohere-zdr",
+    consent = "one-schema-recovery-nebius-zdr",
   ) =>
     new Request(origin + "/api/help", {
       method: "POST",
@@ -717,10 +709,10 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
     await send(invoke(), { ...cfg, LESY_EMAIL_OTP: "verified" }),
     await send(invoke(), { ...cfg, VERCEL_ENV: "production" }),
     await send(
-      invoke("operator-sample", "one-original-sample-cohere-zdr"),
+      invoke("operator-sample", "one-original-sample-nebius-zdr"),
       cfg,
     ),
-    await send(invoke(undefined, "one-original-sample-cohere-zdr"), cfg),
+    await send(invoke(undefined, "one-original-sample-nebius-zdr"), cfg),
   ])
     expect(r.ok).toBe(false);
   provider.credit.usage = 0.01;
@@ -735,102 +727,64 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
   provider.code = "ok";
   expect((await send(invoke(), cfg)).status).toBe(200);
   expect(calls.slice(-3)).toEqual(["recovery", "dispatch", "success"]);
-  expect(JSON.parse(JSON.parse(provider.body).input).paragraph).toBe(
-    q.paragraph,
-  );
+  expect(
+    JSON.parse(JSON.parse(provider.body).messages[1].content).paragraph,
+  ).toBe(q.paragraph);
 });
 
 it("AI-12 · never accept truncation or expose provider details", async () => {
   const { generate } = await import("../server/provider.ts");
-  const message = {
-    type: "message",
-    role: "assistant",
-    status: "completed",
-    content: [{ type: "output_text", text: JSON.stringify(answer) }],
-  };
-  const raw = {
-    model: route.model_id,
-    status: "incomplete",
-    incomplete_details: { reason: "max_output_tokens", detail: "private" },
-    usage: {
-      cost: 0.002454,
-      input_tokens: 180,
-      output_tokens: 1600,
-      output_tokens_details: { reasoning_tokens: 1600 },
-    },
-    output: [{ type: "reasoning", summary: "private" }],
-  };
-  for (const output of [raw.output, [message]]) {
-    const transport = vi.fn(async () => Response.json({ ...raw, output }));
-    await expect(generate(q, "private", transport)).rejects.toMatchObject({
-      stage: "envelope-status",
-      completion: {
-        reason: "max_output_tokens",
-        outputTokens: 1600,
-        reasoningTokens: 1600,
-      },
-    });
+  const message = { role: "assistant", content: JSON.stringify(answer) };
+  const usage = { cost: 0.0001, prompt_tokens: 200, completion_tokens: 300 };
+  const choice = { finish_reason: "stop", message };
+  for (const change of [
+    { choices: [{ ...choice, finish_reason: "length" }] },
+    { choices: [{ ...choice, finish_reason: "content_filter" }] },
+    { choices: [choice, choice] },
+    { choices: [{ ...choice, message: { ...message, tool_calls: [{}] } }] },
+    { provider: "other" },
+    { usage: { ...usage, completion_tokens: 1601 } },
+    { model: "other" },
+  ]) {
+    const transport = vi.fn(async () =>
+      Response.json({
+        model: route.model_id,
+        provider: "Nebius",
+        choices: [choice],
+        usage,
+        ...change,
+      }),
+    );
+    await expect(generate(q, "private", transport)).rejects.toThrow(
+      "Generation failed",
+    );
     expect(transport).toHaveBeenCalledOnce();
   }
-  const bad = async () =>
-    Response.json({
-      ...raw,
-      incomplete_details: { reason: "private" },
-      usage: {
-        output_tokens: "private",
-        output_tokens_details: { reasoning_tokens: 999999 },
-      },
-    });
-  await expect(generate(q, "private", bad)).rejects.toMatchObject({
-    completion: {
-      reason: "unknown",
-      outputTokens: null,
-      reasoningTokens: null,
-    },
-  });
-  for (const change of [
-    { output: [{ ...message, status: "incomplete" }] },
-    { usage: { ...raw.usage, output_tokens: 1601 } },
-    { incomplete_details: { reason: "max_output_tokens" } },
-  ]) {
-    await expect(
-      generate(q, "private", async () =>
-        Response.json({
-          ...raw,
-          status: "completed",
-          incomplete_details: null,
-          output: [message],
-          ...change,
-        }),
-      ),
-    ).rejects.toThrow("Generation failed");
-  }
 });
-
-it("AI-13 · require a dedicated final identity, consent, pinned route and single grant", async () => {
+it("AI-14 · require a dedicated final identity, consent, pinned route and single grant", async () => {
   const { send, calls, provider } = harness();
   const cfg = {
     ...env,
     LESY_EMAIL_OTP: "",
     LESY_ROUTE_APPROVAL: "",
     LESY_SMOKE_OPERATOR: "enroll",
-    LESY_FINAL_OPERATOR_UUID: actor,
+    LESY_MODEL_OPERATOR_UUID: actor,
   };
-  const invoke = (body?: string, consent = "one-final-cohere-zdr") =>
+  const invoke = (body?: string, consent = "one-model-nebius-zdr") =>
     new Request(origin + "/api/help", {
       method: "POST",
       headers: {
         origin,
         authorization: "Bearer fixture",
-        "x-lesy-action": "operator-final",
+        "x-lesy-action": "operator-model",
         "x-lesy-consent": consent,
       },
       body,
     });
   for (const change of [
-    { LESY_FINAL_OPERATOR_UUID: undefined },
-    { LESY_FINAL_OPERATOR_UUID: "invalid" },
-    { LESY_FINAL_OPERATOR_UUID: crypto.randomUUID() },
+    { LESY_MODEL_OPERATOR_UUID: undefined },
+    { LESY_MODEL_OPERATOR_UUID: "invalid" },
+    { LESY_MODEL_OPERATOR_UUID: crypto.randomUUID() },
     { LESY_SMOKE_OPERATOR: "password:" + actor },
     { VERCEL_ENV: "production" },
     { VERCEL_GIT_COMMIT_REF: "main" },
@@ -841,7 +795,7 @@ it("AI-13 · require a dedicated final identity, consent, pinned route and singl
   }
   expect((await send(invoke("text"), cfg)).status).toBe(403);
   expect(
-    (await send(invoke(undefined, "one-schema-recovery-cohere-zdr"), cfg))
+    (await send(invoke(undefined, "one-schema-recovery-nebius-zdr"), cfg))
       .status,
   ).toBe(403);
   expect((await send(invoke(), cfg, crypto.randomUUID())).status).toBe(403);
@@ -863,8 +817,8 @@ it("AI-13 · require a dedicated final identity, consent, pinned route and singl
   expect((await send(invoke(), cfg)).status).toBe(200);
   expect(calls.slice(-3)).toEqual(["final", "dispatch", "success"]);
   const body = JSON.parse(provider.body);
-  expect(body.reasoning).toEqual({ enabled: false });
-  expect(JSON.parse(body.input)).toMatchObject({
+  expect(body.reasoning).toBeUndefined();
+  expect(JSON.parse(body.messages[1].content)).toMatchObject({
     paragraph: q.paragraph,
     selected: 1,
   });

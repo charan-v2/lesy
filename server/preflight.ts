@@ -22,6 +22,7 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   return {
     enrollmentOnly:
       !env.LESY_FINAL_OPERATOR_UUID &&
+      !env.LESY_MODEL_OPERATOR_UUID &&
       env.LESY_SMOKE_OPERATOR === "enroll" &&
       !env.LESY_EMAIL_OTP &&
       !env.LESY_ROUTE_APPROVAL,

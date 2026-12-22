@@ -67,7 +67,7 @@ Opening has no simulated delay, placeholder count or second renderer.
 
 ### Operator check
 
-AI-8 · Given an explicitly enabled, verified operator on staging, a deliberate empty sample request may use one fixed original sentence once. Require a fresh capped key, the pinned Cohere Command A+ FP8 route with explicit Safety Retention exclusion and atomic reservation. Return only quality checks and accounted cost. Deny visitors, custom text and replays. Preserve the full retention requirement for reader requests.
+AI-8 (historical first ticket) · Given an explicitly enabled, verified operator on staging, a deliberate empty sample request may use one fixed original sentence once. Require a fresh capped key, the pinned Cohere Command A+ FP8 route with explicit Safety Retention exclusion and atomic reservation. Return only quality checks and accounted cost. Deny visitors, custom text and replays. Preserve the full retention requirement for reader requests.
 
 AI-9 · Given protected staging with operator enrollment enabled, when the owner requests a [Supabase PKCE magic link](https://supabase.com/docs/guides/auth/sessions/pkce-flow) and returns in the same browser, then keep the session in memory, remove the callback code and wait for a separate deliberate AI-8 action. Store only the temporary PKCE verifier across tabs. A missing verifier, wrong account or disabled setting cannot spend. Enrollment alone cannot authorize generation. Leave reader OTP unchanged.
 
@@ -77,7 +77,7 @@ AI-9 release check · Given a staging reset, when preflight runs, then report en
 
 AI-8 failure evidence · Given an authenticated fixed sample, when generation fails, record only a fixed failure stage or numeric upstream HTTP status. Never log upstream text, input, tokens, identities or exception details. Preserve the full reservation and one-shot lock. A metadata-only build can report aggregate key usage separately.
 
-AI-3 provider compatibility · Given a selected word, when sending the strict structured response schema, use only [Cohere-supported keywords](https://docs.cohere.com/v2/docs/structured-outputs#unsupported-schema-features). Keep IDs as integers on the wire. Reject invalid, negative, unsafe or out-of-passage IDs locally before displaying an answer or recording success.
+AI-3 original provider compatibility · Given a selected word, when sending the strict structured response schema, use only [Cohere-supported keywords](https://docs.cohere.com/v2/docs/structured-outputs#unsupported-schema-features). Keep IDs as integers on the wire. Reject invalid, negative, unsafe or out-of-passage IDs locally before displaying an answer or recording success.
 
 AI-11 · Given the confirmed staging password operator and only the failed original sample with its full $0.32 hold, when the operator explicitly chooses the corrected schema recovery, allow exactly one additional fixed sample under a distinct permanent ticket. Require zero key usage and unchanged routing, account and pool limits. Reject any other ledger history, reader activation, identity mismatch or replay. Never release the original hold or generate during preflight.
 

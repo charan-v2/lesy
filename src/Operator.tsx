@@ -7,7 +7,7 @@ const verifier = key + "-code-verifier";
 async function client(final: boolean) {
   const cfg = await fetch("/api/help", {
     headers: {
-      "x-lesy-action": final ? "operator-final-config" : "operator-config",
+      "x-lesy-action": final ? "operator-model-config" : "operator-config",
     },
     redirect: "error",
     cache: "no-store",
@@ -123,15 +123,15 @@ export function Operator({
         headers: {
           authorization: "Bearer " + session.access_token,
           "x-lesy-action": final
-            ? "operator-final"
+            ? "operator-model"
             : recovery
               ? "operator-schema-recovery"
               : "operator-sample",
           "x-lesy-consent": final
-            ? "one-final-cohere-zdr"
+            ? "one-model-nebius-zdr"
             : recovery
-              ? "one-schema-recovery-cohere-zdr"
-              : "one-original-sample-cohere-zdr",
+              ? "one-schema-recovery-nebius-zdr"
+              : "one-original-sample-nebius-zdr",
         },
       });
       if (!result.ok) {
@@ -194,13 +194,13 @@ export function Operator({
       ) : phase === "ready" ? (
         <>
           <p>
-            Send “Er stieg in den Zug ein.” and the selection “stieg” to Cohere
-            via OpenRouter once, with zero data retention. This uses the shared
-            $2 budget.
+            Send “Er stieg in den Zug ein.” and the selection “stieg” to Qwen3
+            30B on Nebius via OpenRouter once, with zero data retention. This
+            uses the shared $2 budget.
           </p>
           <button style={{ padding: 14 }} onClick={() => void run()}>
             {final
-              ? "Run final paid sample"
+              ? "Run one paid Qwen sample"
               : recovery
                 ? "Run one paid recovery sample"
                 : "Run one paid sample"}

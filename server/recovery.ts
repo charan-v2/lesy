@@ -12,15 +12,16 @@ export async function schemaRecovery(
   return result.rows[0]?.allowed === true;
 }
 
-export const finalTicket = "20f5adb0-a868-4a47-a7dc-b8eb7dcad65b";
+export const finalTicket = "101115cf-8ec5-46e9-93aa-41496a7ca7d7";
 export function finalOwner(env: NodeJS.ProcessEnv) {
   if (
     env.LESY_SMOKE_OPERATOR !== "enroll" ||
+    env.LESY_FINAL_OPERATOR_UUID ||
     env.LESY_EMAIL_OTP ||
     env.LESY_ROUTE_APPROVAL
   )
     return undefined;
-  const id = env.LESY_FINAL_OPERATOR_UUID;
+  const id = env.LESY_MODEL_OPERATOR_UUID;
   return id &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
       id,
@@ -37,7 +38,7 @@ export async function finalSample(
   reserve: boolean,
 ) {
   const result = await db.query(
-    "select lesy_meter.final_sample($1,$2,$3) as allowed",
+    "select lesy_meter.model_sample($1,$2,$3) as allowed",
     [owner, finalTicket, String(reserve)],
   );
   return result.rows[0]?.allowed === true;

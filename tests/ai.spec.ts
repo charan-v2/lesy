@@ -69,7 +69,7 @@ async function setup(page: Page) {
     if (req.headers()["x-lesy-action"] === "allowance")
       return route.fulfill({ json: { allowance: allowance() } });
     expect(req.headers()["x-lesy-consent"]).toBe(
-      "openrouter-cohere-fp8-paragraph-v2",
+      "openrouter-nebius-fp8-paragraph-v2",
     );
     const q = req.postDataJSON();
     calls.push(q);

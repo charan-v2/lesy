@@ -66,13 +66,13 @@ export async function serve(
       return fail(503);
     const action = req.headers.get("x-lesy-action");
     const final =
-      action === "operator-final" || action === "operator-final-config";
+      action === "operator-model" || action === "operator-model-config";
     const finalId = finalOwner(env);
     if (final && !finalId) return fail(403);
     const setting = final ? "password:" + finalId : env.LESY_SMOKE_OPERATOR;
     const password = setting?.startsWith("password:") === true;
     const owner = password ? setting?.slice("password:".length) : setting;
-    if (action === "operator-final-config" || action === "operator-config") {
+    if (action === "operator-model-config" || action === "operator-config") {
       if (
         req.method !== "GET" ||
         url.search ||
@@ -102,10 +102,10 @@ export async function serve(
         req.headers.get("origin") !== url.origin ||
         req.headers.get("x-lesy-consent") !==
           (final
-            ? "one-final-cohere-zdr"
+            ? "one-model-nebius-zdr"
             : recovery
-              ? "one-schema-recovery-cohere-zdr"
-              : "one-original-sample-cohere-zdr")
+              ? "one-schema-recovery-nebius-zdr"
+              : "one-original-sample-nebius-zdr")
       )
         return fail(403);
       // Some runtimes expose a zero-byte POST as an empty stream.
@@ -191,7 +191,7 @@ export async function serve(
     }
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
-      env.LESY_ROUTE_APPROVAL === "cohere-fp8-zdr-only-no-logging-v1";
+      env.LESY_ROUTE_APPROVAL === "nebius-fp8-zdr-only-no-logging-v1";
     if (url.search || !emailReady) return fail(503);
     if (req.method === "GET") return json({ authUrl, publicKey });
     if (req.method !== "POST") return fail(405);

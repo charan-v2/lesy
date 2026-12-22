@@ -620,7 +620,7 @@ if (params.get("operator") === "1") {
   void import("./Operator").then(({ Operator }) =>
     root.render(
       <Operator
-        final={params.get("final") === "1"}
+        final={params.get("model") === "1"}
         code={code}
         recovery={params.get("recovery") === "1"}
       />,

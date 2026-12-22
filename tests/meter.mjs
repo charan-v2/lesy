@@ -170,6 +170,51 @@ try {
   console.log(
     "AI-13 passed: one of eight, both prior holds preserved, no repeat",
   );
+  await admin.query(await readFile("server/model-sample.sql", "utf8"));
+  const modelActor = crypto.randomUUID(),
+    modelTicket = "101115cf-8ec5-46e9-93aa-41496a7ca7d7";
+  const permit = async (
+    c,
+    user = modelActor,
+    id = modelTicket,
+    reserve = true,
+  ) =>
+    (
+      await c.query("select lesy_meter.model_sample($1,$2,$3) as ok", [
+        user,
+        id,
+        reserve,
+      ])
+    ).rows[0].ok;
+  assert.equal(await permit(first), false);
+  await admin.query(
+    "insert into auth.users values($1,'lesy-model@example.invalid',now(),false,null,now())",
+    [modelActor],
+  );
+  assert.equal(await permit(first, fresh), false);
+  assert.equal(await permit(first, modelActor, last), false);
+  await admin.query("update lesy_meter.pool set micros=1800000");
+  assert.equal(await permit(first), false);
+  await admin.query("update lesy_meter.pool set micros=960000");
+  await admin.query(
+    "update lesy_meter.attempts set state='success' where id=$1",
+    [last],
+  );
+  assert.equal(await permit(first), false);
+  await admin.query(
+    "update lesy_meter.attempts set state='failed' where id=$1",
+    [last],
+  );
+  assert.equal(await permit(first, modelActor, modelTicket, false), true);
+  assert.equal(await spent(), 960000);
+  assert.equal(
+    (await Promise.all(workers.map((c) => permit(c)))).filter(Boolean).length,
+    1,
+  );
+  await call(first, modelActor, "failed", modelTicket);
+  assert.equal(await permit(first), false);
+  assert.equal(await spent(), 1280000);
+  console.log("AI-14 passed: three prior holds, one of eight, no replay");
   for (let n = 0; n < 29; n++) {
     const id = crypto.randomUUID();
     assert.equal((await call(first, actor, "reserve", id)).code, "ok");
