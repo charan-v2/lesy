@@ -597,3 +597,57 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
     });
   }
 });
+
+it("AI-3 · Cohere accepts only the supported schema subset on the wire", async () => {
+  const { provider, send } = harness();
+  expect((await send()).ok).toBe(true);
+  const body = JSON.parse(provider.body);
+  expect(body.provider).toMatchObject({
+    only: ["cohere/fp8"],
+    order: ["cohere/fp8"],
+    allow_fallbacks: false,
+    require_parameters: true,
+    zdr: true,
+    data_collection: "deny",
+  });
+  expect(body.text.format.strict).toBe(true);
+  const schema = body.text.format.schema;
+  expect(
+    schema.properties.terms.items.properties.parts.items.properties.id,
+  ).toEqual({ type: "integer" });
+  function check(node: Record<string, unknown>) {
+    if (node.type === "object") {
+      expect(Object.keys(node).sort()).toEqual([
+        "additionalProperties",
+        "properties",
+        "required",
+        "type",
+      ]);
+      expect(node.additionalProperties).toBe(false);
+      const fields = node.properties as Record<string, Record<string, unknown>>;
+      expect(node.required).toEqual(Object.keys(fields));
+      Object.values(fields).forEach(check);
+    } else if (node.type === "array") {
+      expect(Object.keys(node).sort()).toEqual(["items", "type"]);
+      check(node.items as Record<string, unknown>);
+    } else {
+      expect(["integer", "string"]).toContain(node.type);
+      expect(Object.keys(node)).toEqual(["type"]);
+    }
+  }
+  check(schema);
+});
+
+it("AI-3 · reject bad generated IDs while keeping the selected word valid", async () => {
+  for (const id of [-1, 1.5, "5", 6, Number.MAX_SAFE_INTEGER + 1]) {
+    const { provider, send, calls } = harness();
+    const term = answer.terms[0];
+    provider.output = JSON.stringify({
+      ...answer,
+      terms: [{ ...term, parts: [term.parts[0], { id, form: "ein" }] }],
+    });
+    expect((await send()).status).toBe(502);
+    expect(calls.at(-1)).toBe("failed");
+    expect(calls).not.toContain("success");
+  }
+});

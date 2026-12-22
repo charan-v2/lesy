@@ -121,7 +121,16 @@ export async function routeStatus(key: string, transport: typeof fetch) {
     ),
   };
 }
-const schema = z.toJSONSchema(format, { target: "draft-7" });
+const schema = z.toJSONSchema(format, {
+  target: "draft-7",
+  // Cohere rejects numeric bounds. Keep the original Zod schema for replies.
+  override({ jsonSchema }) {
+    if (jsonSchema.type === "integer") {
+      delete jsonSchema.minimum;
+      delete jsonSchema.maximum;
+    }
+  },
+});
 delete schema.$schema;
 const envelope = z.object({
   model: z.enum([model, model + "-05-2026"]),

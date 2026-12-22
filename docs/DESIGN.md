@@ -76,3 +76,5 @@ AI-10 · Given a temporary password operator UUID and the dedicated confirmed sy
 AI-9 release check · Given a staging reset, when preflight runs, then report enrollment-only status as a boolean only if the operator setting is exactly enroll and both reader activation settings are absent. Never emit an account identifier or authorize a generation.
 
 AI-8 failure evidence · Given an authenticated fixed sample, when generation fails, record only a fixed failure stage or numeric upstream HTTP status. Never log upstream text, input, tokens, identities or exception details. Preserve the full reservation and one-shot lock. A metadata-only build can report aggregate key usage separately.
+
+AI-3 provider compatibility · Given a selected word, when sending the strict structured response schema, use only [Cohere-supported keywords](https://docs.cohere.com/v2/docs/structured-outputs#unsupported-schema-features). Keep IDs as integers on the wire. Reject invalid, negative, unsafe or out-of-passage IDs locally before displaying an answer or recording success.
