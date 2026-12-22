@@ -1,4 +1,4 @@
-// Staging build log contains only pass/fail flags. No inference or auth calls.
+// Staging build log contains flags and public candidate route names. No inference or auth calls.
 // Explicitly check again at request time. A build is never authorization.
 import { credit, routeStatus } from "./provider.ts";
 export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
@@ -16,6 +16,8 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
     nonRenewingTwoDollarCap: !!cap,
     unusedTwoDollars: cap?.pristine === true,
     eligibleNoSafetyRetention: route?.eligible === true,
+    alternatives: route?.alternatives ?? [],
+    sampleReady: route?.sampleReady === true,
     listed: route?.listed === true,
     safetyAffirmed: route?.safetyAffirmed === true,
     safetyExcluded: route?.safetyExcluded === true,

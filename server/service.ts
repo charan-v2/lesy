@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { allowance, consent, request, target } from "../src/help.ts";
-import { credit, eligible, generate } from "./provider.ts";
+import { credit, eligible, generate, routeStatus } from "./provider.ts";
 import { authenticatedUser } from "./access.ts";
 import { boundedJson, headers, fail } from "./http.ts";
 import { withDatabase, type Database } from "./database.ts";
@@ -50,6 +50,72 @@ export async function serve(
       !publicKey?.startsWith("sb_publishable_")
     )
       return fail(503);
+    if (req.headers.get("x-lesy-action") === "operator-sample") {
+      const owner = env.LESY_SMOKE_OPERATOR;
+      if (
+        !owner ||
+        !z.uuid().safeParse(owner).success ||
+        !key ||
+        !env.LESY_DATABASE_URL ||
+        url.search ||
+        req.method !== "POST" ||
+        req.body !== null ||
+        req.headers.get("origin") !== url.origin ||
+        req.headers.get("x-lesy-consent") !==
+          "one-original-sample-with-safety-retention"
+      )
+        return fail(403);
+      const token = /^Bearer (\S{1,8192})$/.exec(
+        req.headers.get("authorization") ?? "",
+      );
+      if (
+        !token ||
+        (await identify(authUrl, publicKey, token[1], transport)) !== owner
+      )
+        return fail(403);
+      return await run(
+        env.LESY_DATABASE_URL,
+        new URL(authUrl).hostname.split(".")[0],
+        async (db) => {
+          const meter = ledger(db, owner);
+          const status = await meter("status");
+          if (!status.pristine || status.code !== "ok") return fail(409);
+          if (
+            !(await credit(key, transport)).pristine ||
+            !(await routeStatus(key, transport)).sampleReady
+          )
+            return fail(503);
+          // Global permanent ticket. Every deployment and operator shares it.
+          const ticket = "5a21a57b-7fd0-4263-a073-85a1d62a223a";
+          if ((await meter("reserve", ticket)).code !== "ok") return fail(409);
+          let result;
+          try {
+            result = await generate(
+              {
+                paragraph: "Er stieg in den Zug ein.",
+                selection: { start: 3, end: 8 },
+              },
+              key,
+              transport,
+            );
+          } catch {
+            await meter("failed", ticket);
+            return fail(502);
+          }
+          const { answer, micros } = result;
+          await meter("success", ticket, micros);
+          const verb = answer.terms.some(
+            (t) =>
+              /einsteigen/i.test(t.lemma) &&
+              [1, 5].every((id) => t.parts.some((p) => p.id === id)),
+          );
+          const translation =
+            /train/i.test(answer.translation) &&
+            /board|got (on|in)|stepped (on|in)/i.test(answer.translation);
+          return json({ verb, translation, micros });
+        },
+      );
+    }
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
       env.LESY_ROUTE_APPROVAL === "openai-mini-zdr-only-no-logging-v1";

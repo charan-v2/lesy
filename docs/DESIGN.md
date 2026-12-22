@@ -64,3 +64,7 @@ Opening has no simulated delay, placeholder count or second renderer.
 [Substack’s app introduction](https://on.substack.com/p/substackapp) describes one place to collect subscriptions and a focused reading experience. Lesy keeps import on the shelf and keeps the centered title between a library shortcut and a contents icon.
 
 [Medium’s type study](https://medium.design/cast-of-characters-17eaa82755cf) explores a serif and sans-serif pairing. Lesy keeps the story in a local serif stack and uses the system sans serif for controls and the running title. The lighthouse cover is original.
+
+### Operator check
+
+AI-8 · Given an explicitly enabled, verified operator on staging, a deliberate empty sample request may use one fixed original sentence once. Require a fresh capped key, matching priced route and atomic reservation. Return only quality checks and accounted cost. Deny visitors, custom text and replays. Preserve the full retention requirement for reader requests.

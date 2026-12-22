@@ -200,6 +200,8 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     nonRenewingTwoDollarCap: true,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
+    alternatives: ["openai/gpt-5.4-mini@openai"],
+    sampleReady: true,
     listed: true,
     safetyAffirmed: false,
     safetyExcluded: true,
@@ -338,4 +340,46 @@ it("AI-6 · no automatic retries or daily debit on malformed, unsafe, or failed 
       "failed",
     ]);
   }
+});
+
+it("AI-8 · operator only, fixed text, one permanent ticket, no result logging", async () => {
+  const { send, calls, provider } = harness();
+  const config = {
+    ...env,
+    LESY_SMOKE_OPERATOR: actor,
+    LESY_EMAIL_OTP: "",
+    LESY_ROUTE_APPROVAL: "",
+  };
+  const invoke = (body?: string) =>
+    new Request(origin + "/api/help", {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer fixture",
+        "x-lesy-action": "operator-sample",
+        "x-lesy-consent": "one-original-sample-with-safety-retention",
+      },
+      body,
+    });
+  for (const res of [
+    await send(invoke()),
+    await send(invoke("book"), config),
+    await send(invoke(), config, crypto.randomUUID()),
+    await send(invoke(), { ...config, VERCEL_ENV: "production" }),
+  ])
+    expect(res.ok).toBe(false);
+  expect(calls).toEqual([]);
+  provider.route.safety_retention = true;
+  const result = await send(invoke(), config);
+  expect(await result.json()).toEqual({
+    verb: true,
+    translation: true,
+    micros: 1800,
+  });
+  expect(JSON.parse(JSON.parse(provider.body).input).paragraph).toBe(
+    q.paragraph,
+  );
+  provider.code = "duplicate";
+  expect((await send(invoke(), config)).status).toBe(409);
+  expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
 });

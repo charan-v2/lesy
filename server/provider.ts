@@ -50,13 +50,13 @@ export async function routeStatus(key: string, transport: typeof fetch) {
         .object({ tag: z.literal("openai"), model_id: z.literal(model) })
         .safeParse(entry).success,
   );
-  const eligible = candidates.some((entry) => {
+  const qualified = candidates.filter((entry) => {
     const check = z
       .object({
         tag: z.literal("openai"),
         provider_name: z.literal("OpenAI"),
         model_id: z.literal(model),
-        safety_retention: z.literal(false),
+        safety_retention: z.boolean(),
         status: z.literal(0),
         context_length: z.number().positive().max(400000),
         pricing: z.object({
@@ -73,7 +73,40 @@ export async function routeStatus(key: string, transport: typeof fetch) {
     );
   });
   return {
-    eligible,
+    eligible: qualified.some(
+      (entry) =>
+        z.object({ safety_retention: z.literal(false) }).safeParse(entry)
+          .success,
+    ),
+    sampleReady: qualified.length === 1 && candidates.length === 1,
+    alternatives: [
+      ...new Set(
+        data.flatMap((entry) => {
+          const parsed = z
+            .object({
+              model_id: z.string(),
+              tag: z.string(),
+              safety_retention: z.literal(false),
+              status: z.literal(0),
+              supported_parameters: z.array(z.string()),
+              pricing: z.object({
+                prompt: z.coerce.number().nonnegative().max(0.00000075),
+                completion: z.coerce.number().nonnegative().max(0.0000045),
+              }),
+            })
+            .safeParse(entry);
+          if (
+            !parsed.success ||
+            !parsed.data.supported_parameters.includes("structured_outputs")
+          )
+            return [];
+          const name = parsed.data.model_id + "@" + parsed.data.tag;
+          return /^[a-z0-9_.@/-]{1,115}$/i.test(name) ? [name] : [];
+        }),
+      ),
+    ]
+      .sort()
+      .slice(0, 10),
     listed: candidates.length > 0,
     safetyAffirmed: candidates.some(
       (entry) =>
