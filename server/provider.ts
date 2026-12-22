@@ -102,18 +102,18 @@ export async function routeStatus(key: string, transport: typeof fetch) {
             .safeParse(entry);
           if (
             !parsed.success ||
-            !requiredParameters.every((p) =>
+            !["max_tokens","structured_outputs","response_format"].every((p) =>
               parsed.data.supported_parameters.includes(p),
             )
           )
             return [];
-          const name = parsed.data.model_id + "@" + parsed.data.tag;
+          if (!/qwen|mistral|gemma|gpt-4/i.test(parsed.data.model_id) || parsed.data.supported_parameters.includes("reasoning")) return []; const name = parsed.data.model_id + "@" + parsed.data.tag;
           return /^[a-z0-9_.@/-]{1,115}$/i.test(name) ? [name] : [];
         }),
       ),
     ]
       .sort()
-      .slice(0, 10),
+      .slice(0, 40),
     listed: candidates.length > 0,
     safetyAffirmed: candidates.some(
       (entry) =>
