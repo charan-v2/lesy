@@ -61,8 +61,7 @@ export async function serve(
         req.method !== "POST" ||
         req.body !== null ||
         req.headers.get("origin") !== url.origin ||
-        req.headers.get("x-lesy-consent") !==
-          "one-original-sample-with-safety-retention"
+        req.headers.get("x-lesy-consent") !== "one-original-sample-cohere-zdr"
       )
         return fail(403);
       const token = /^Bearer (\S{1,8192})$/.exec(
@@ -118,7 +117,7 @@ export async function serve(
     }
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
-      env.LESY_ROUTE_APPROVAL === "openai-mini-zdr-only-no-logging-v1";
+      env.LESY_ROUTE_APPROVAL === "cohere-fp8-zdr-only-no-logging-v1";
     if (url.search || !emailReady) return fail(503);
     if (req.method === "GET") return json({ authUrl, publicKey });
     if (req.method !== "POST") return fail(405);

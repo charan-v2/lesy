@@ -67,4 +67,4 @@ Opening has no simulated delay, placeholder count or second renderer.
 
 ### Operator check
 
-AI-8 · Given an explicitly enabled, verified operator on staging, a deliberate empty sample request may use one fixed original sentence once. Require a fresh capped key, matching priced route and atomic reservation. Return only quality checks and accounted cost. Deny visitors, custom text and replays. Preserve the full retention requirement for reader requests.
+AI-8 · Given an explicitly enabled, verified operator on staging, a deliberate empty sample request may use one fixed original sentence once. Require a fresh capped key, the pinned Cohere Command A+ FP8 route with explicit Safety Retention exclusion and atomic reservation. Return only quality checks and accounted cost. Deny visitors, custom text and replays. Preserve the full retention requirement for reader requests.

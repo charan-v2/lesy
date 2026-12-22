@@ -48,7 +48,7 @@ export const allowance = z.object({
   code: z.enum(["ok", "personal", "shared", "busy", "duplicate"]),
 });
 export type Allowance = z.infer<typeof allowance>;
-export const consent = "openrouter-openai-paragraph-v1";
+export const consent = "openrouter-cohere-fp8-paragraph-v2";
 function check(text: string, max: number) {
   if (
     !text.trim() ||

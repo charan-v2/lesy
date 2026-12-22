@@ -17,7 +17,7 @@ const env = {
   OPENROUTER_API_KEY: "test-only",
   LESY_DATABASE_URL: "test-only",
   LESY_EMAIL_OTP: "verified",
-  LESY_ROUTE_APPROVAL: "openai-mini-zdr-only-no-logging-v1",
+  LESY_ROUTE_APPROVAL: "cohere-fp8-zdr-only-no-logging-v1",
 };
 const actor = crypto.randomUUID();
 const q = {
@@ -41,13 +41,13 @@ const answer = {
   translation: "He boarded the train.",
 };
 const route = {
-  model_id: "openai/gpt-5.4-mini",
-  provider_name: "OpenAI",
-  tag: "openai",
-  context_length: 400000,
+  model_id: "cohere/command-a-plus",
+  provider_name: "Cohere",
+  tag: "cohere/fp8",
+  context_length: 192000,
   status: 0,
   safety_retention: false,
-  pricing: { prompt: "0.00000075", completion: "0.0000045" },
+  pricing: { prompt: "0.0000003", completion: "0.0000015" },
   supported_parameters: ["structured_outputs"],
 };
 const credit = {
@@ -125,7 +125,7 @@ function harness() {
       async query(_sql, [user, event, id, cost]) {
         expect(user).toBe(actor);
         calls.push(event!);
-        if (event === "success") expect(cost).toBe("1800");
+        if (event === "success") expect(cost).toBe("1000");
         if (event === "failed") expect(cost).toBeNull();
         return {
           rows: [
@@ -200,7 +200,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     nonRenewingTwoDollarCap: true,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
-    alternatives: ["openai/gpt-5.4-mini@openai"],
+    alternatives: ["cohere/command-a-plus@cohere/fp8"],
     sampleReady: true,
     listed: true,
     safetyAffirmed: false,
@@ -269,12 +269,12 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
     max_output_tokens: 1600,
     store: false,
     provider: {
-      only: ["openai"],
+      only: ["cohere/fp8"],
       allow_fallbacks: false,
       zdr: true,
       require_parameters: true,
       data_collection: "deny",
-      max_price: { prompt: 0.75, completion: 4.5, request: 0 },
+      max_price: { prompt: 0.3, completion: 1.5, request: 0 },
     },
     text: {
       format: {
@@ -357,7 +357,7 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
         origin,
         authorization: "Bearer fixture",
         "x-lesy-action": "operator-sample",
-        "x-lesy-consent": "one-original-sample-with-safety-retention",
+        "x-lesy-consent": "one-original-sample-cohere-zdr",
       },
       body,
     });
@@ -370,11 +370,14 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
     expect(res.ok).toBe(false);
   expect(calls).toEqual([]);
   provider.route.safety_retention = true;
+  expect((await send(invoke(), config)).status).toBe(503);
+  expect(calls).not.toContain("dispatch");
+  provider.route.safety_retention = false;
   const result = await send(invoke(), config);
   expect(await result.json()).toEqual({
     verb: true,
     translation: true,
-    micros: 1800,
+    micros: 1000,
   });
   expect(JSON.parse(JSON.parse(provider.body).input).paragraph).toBe(
     q.paragraph,

@@ -1,3 +1,4 @@
+import { withDatabase } from "./database.ts";
 // Staging build log contains flags and public candidate route names. No inference or auth calls.
 // Explicitly check again at request time. A build is never authorization.
 import { credit, routeStatus } from "./provider.ts";
@@ -26,5 +27,37 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
 }
 if (import.meta.main) {
   const result = await check(process.env, fetch);
-  if (result) console.info("Lesy preflight", JSON.stringify(result));
+  if (result) {
+    console.info("Lesy preflight", JSON.stringify(result));
+    const ref = process.env.SUPABASE_URL?.match(
+      /^https:\/\/([a-z0-9]+)\.supabase\.co$/,
+    )?.[1];
+    if (ref && process.env.LESY_DATABASE_URL) {
+      const response = await withDatabase(
+        process.env.LESY_DATABASE_URL,
+        ref,
+        async (db) => {
+          const probe = await db.query(
+            "select current_user='lesy_meter' as restricted, lesy_meter.lookup($1,'status',null,null) as meter",
+            [crypto.randomUUID()],
+          );
+          const row = probe.rows[0];
+          const meter = row.meter as {
+            remaining: number;
+            resetAt: number;
+            pristine: boolean;
+          };
+          return Response.json({
+            restricted: row.restricted === true,
+            ledger: meter.remaining === 30 && meter.resetAt > Date.now() / 1000,
+            unused: meter.pristine === true,
+          });
+        },
+      );
+      console.info(
+        "Lesy database",
+        response.ok ? JSON.stringify(await response.json()) : "unavailable",
+      );
+    }
+  }
 }
