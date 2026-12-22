@@ -1,3 +1,4 @@
+import { recoveryTicket, schemaRecovery } from "./recovery.ts";
 import { z } from "zod";
 import { allowance, consent, request, target } from "../src/help.ts";
 import {
@@ -71,7 +72,14 @@ export async function serve(
         return fail(404);
       return json({ authUrl, publicKey, password });
     }
-    if (req.headers.get("x-lesy-action") === "operator-sample") {
+    const recovery =
+      req.headers.get("x-lesy-action") === "operator-schema-recovery";
+    if (recovery || req.headers.get("x-lesy-action") === "operator-sample") {
+      if (
+        recovery &&
+        (!password || env.LESY_EMAIL_OTP || env.LESY_ROUTE_APPROVAL)
+      )
+        return fail(403);
       if (
         !owner ||
         !z.uuid().safeParse(owner).success ||
@@ -80,7 +88,10 @@ export async function serve(
         url.search ||
         req.method !== "POST" ||
         req.headers.get("origin") !== url.origin ||
-        req.headers.get("x-lesy-consent") !== "one-original-sample-cohere-zdr"
+        req.headers.get("x-lesy-consent") !==
+          (recovery
+            ? "one-schema-recovery-cohere-zdr"
+            : "one-original-sample-cohere-zdr")
       )
         return fail(403);
       // Some runtimes expose a zero-byte POST as an empty stream.
@@ -108,15 +119,21 @@ export async function serve(
         async (db) => {
           const meter = ledger(db, owner);
           const status = await meter("status");
-          if (!status.pristine || status.code !== "ok") return fail(409);
+          if (status.pristine === recovery || status.code !== "ok")
+            return fail(409);
           if (
             !(await credit(key, transport)).pristine ||
             !(await routeStatus(key, transport)).sampleReady
           )
             return fail(503);
           // Global permanent ticket. Every deployment and operator shares it.
-          const ticket = "5a21a57b-7fd0-4263-a073-85a1d62a223a";
-          if ((await meter("reserve", ticket)).code !== "ok") return fail(409);
+          const ticket = recovery
+            ? recoveryTicket
+            : "5a21a57b-7fd0-4263-a073-85a1d62a223a";
+          const reserved = recovery
+            ? await schemaRecovery(db, owner, true)
+            : (await meter("reserve", ticket)).code === "ok";
+          if (!reserved) return fail(409);
           let result;
           try {
             result = await generate(

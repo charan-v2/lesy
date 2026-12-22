@@ -62,14 +62,63 @@ try {
     ).rows[0].r;
   const first = workers[0];
   await assert.rejects(first.query("select * from lesy_meter.pool"));
-  const ticket = crypto.randomUUID();
+  const ticket = "5a21a57b-7fd0-4263-a073-85a1d62a223a";
+  const recovery = "c647fbec-a637-427b-9bb0-459ba4bbacea";
+  const operator = crypto.randomUUID();
+  await admin.query(
+    "create role anon; create role authenticated; create role service_role",
+  );
+  await admin.query(
+    (await readFile("server/recovery.sql", "utf8")).replaceAll(
+      "__OPERATOR_UUID__",
+      operator,
+    ),
+  );
+  const recover = async (c, user = operator, id = recovery, reserve = true) =>
+    (
+      await c.query("select lesy_meter.schema_recovery($1,$2,$3) as ok", [
+        user,
+        id,
+        reserve,
+      ])
+    ).rows[0].ok;
+  assert.equal(await recover(first), false);
   assert.equal((await call(first, actor, "reserve", ticket)).code, "ok");
+  assert.equal(await recover(first), false);
   assert.equal((await call(first, actor, "failed", ticket)).remaining, 30);
   assert.equal((await call(first, actor, "reserve", ticket)).code, "duplicate");
   await assert.rejects(call(first, actor, "success", ticket, 1));
   const spent = async () =>
     (await admin.query("select micros from lesy_meter.pool")).rows[0].micros;
   assert.equal(await spent(), 320000);
+  assert.equal(await recover(first, actor), false);
+  assert.equal(await recover(first, operator, crypto.randomUUID()), false);
+  await admin.query("update lesy_meter.pool set micros=1800000");
+  assert.equal(await recover(first), false);
+  await admin.query("update lesy_meter.pool set micros=320000");
+  await admin.query("update lesy_meter.attempts set state='success'");
+  assert.equal(await recover(first), false);
+  await admin.query("update lesy_meter.attempts set state='failed'");
+  assert.equal(await recover(first, operator, recovery, false), true);
+  assert.equal(await spent(), 320000);
+  const winners = await Promise.all(workers.map((c) => recover(c)));
+  assert.equal(winners.filter(Boolean).length, 1);
+  assert.equal(await spent(), 640000);
+  assert.equal(await recover(first), false);
+  await call(first, operator, "failed", recovery);
+  assert.equal(await recover(first), false);
+  assert.equal(await spent(), 640000);
+  assert.equal(
+    (
+      await admin.query(
+        "select count(*)::int as n from lesy_meter.attempts where state='failed' and micros=320000",
+      )
+    ).rows[0].n,
+    2,
+  );
+  console.log(
+    "AI-11 passed: 8 contenders, one reservation, original hold retained, replay denied",
+  );
   for (let n = 0; n < 29; n++) {
     const id = crypto.randomUUID();
     assert.equal((await call(first, actor, "reserve", id)).code, "ok");

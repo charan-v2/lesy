@@ -1,3 +1,4 @@
+import { schemaRecovery } from "./recovery.ts";
 import { withDatabase } from "./database.ts";
 // Staging build log contains flags and public candidate route names. No inference or auth calls.
 // Explicitly check again at request time. A build is never authorization.
@@ -52,7 +53,16 @@ if (import.meta.main) {
             resetAt: number;
             pristine: boolean;
           };
+          const operator = /^password:([0-9a-f-]{36})$/.exec(
+            process.env.LESY_SMOKE_OPERATOR ?? "",
+          )?.[1];
+          const recoveryReady =
+            !!operator &&
+            !process.env.LESY_EMAIL_OTP &&
+            !process.env.LESY_ROUTE_APPROVAL &&
+            (await schemaRecovery(db, operator, false));
           return Response.json({
+            recoveryReady,
             restricted: row.restricted === true,
             ledger: meter.remaining === 30 && meter.resetAt > Date.now() / 1000,
             unused: meter.pristine === true,

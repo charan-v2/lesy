@@ -618,7 +618,9 @@ if (params.get("operator") === "1") {
   const code = params.get("code");
   history.replaceState(null, "", "/");
   void import("./Operator").then(({ Operator }) =>
-    root.render(<Operator code={code} />),
+    root.render(
+      <Operator code={code} recovery={params.get("recovery") === "1"} />,
+    ),
   );
 } else {
   void configure();

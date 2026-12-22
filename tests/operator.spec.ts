@@ -97,3 +97,58 @@ test("AI-10 · password sign-in alone never dispatches a sample", async ({
   await expect(page.getByText("Cancelled.")).toBeVisible();
   expect(posts).toBe(0);
 });
+
+test("AI-11 · recovery needs distinct explicit consent and no client text", async ({
+  page,
+}) => {
+  let posts = 0;
+  await page.route("**/api/help", async (r) => {
+    if (r.request().method() !== "GET") {
+      posts++;
+      expect(r.request().headers()["x-lesy-action"]).toBe(
+        "operator-schema-recovery",
+      );
+      expect(r.request().headers()["x-lesy-consent"]).toBe(
+        "one-schema-recovery-cohere-zdr",
+      );
+      expect(r.request().postData()).toBeNull();
+      return r.fulfill({ status: 409 });
+    }
+    await r.fulfill({
+      json: {
+        authUrl: "https://test.supabase.co",
+        publicKey: "fixture",
+        password: true,
+      },
+    });
+  });
+  await page.route("https://test.supabase.co/**", async (r) => {
+    if (r.request().url().includes("/token")) {
+      expect(r.request().url()).toContain("grant_type=password");
+      expect(r.request().postDataJSON().email).toBe(
+        "lesy-smoke@example.invalid",
+      );
+      return r.fulfill({
+        json: {
+          access_token: "test-session",
+          refresh_token: "test-refresh",
+          expires_in: 3600,
+          token_type: "bearer",
+          user: { id: "fixture" },
+        },
+      });
+    }
+    return r.fulfill({ json: {} });
+  });
+  await page.goto("/?operator=1&recovery=1");
+  await page.getByLabel("Operator password").fill("temporary-fixture");
+  await page.getByText("Sign in for sample").click();
+  await expect(page.getByText("Run one paid recovery sample")).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
+  ).not.toMatch(/test-session|test-refresh|temporary-fixture/);
+  expect(posts).toBe(0);
+  await page.getByText("Run one paid recovery sample").click();
+  await expect(page.getByText(/Stopped .*409/)).toBeVisible();
+  expect(posts).toBe(1);
+});

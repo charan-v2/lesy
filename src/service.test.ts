@@ -81,6 +81,7 @@ function harness() {
     output: JSON.stringify(answer),
     fail: false,
     missingCost: false,
+    recovery: false,
   };
   const transport: typeof fetch = async (url, init) => {
     expect(init?.redirect).toBe("error");
@@ -124,6 +125,14 @@ function harness() {
     fn({
       async query(_sql, [user, event, id, cost]) {
         expect(user).toBe(actor);
+        if (_sql.includes("schema_recovery")) {
+          expect(event).toBe("c647fbec-a637-427b-9bb0-459ba4bbacea");
+          expect(id).toBe("true");
+          calls.push("recovery");
+          return {
+            rows: [{ allowed: provider.recovery && provider.code === "ok" }],
+          };
+        }
         calls.push(event!);
         if (event === "success") expect(cost).toBe("1000");
         if (event === "failed") expect(cost).toBeNull();
@@ -132,7 +141,7 @@ function harness() {
             {
               result: {
                 remaining: event === "success" ? 29 : 30,
-                pristine: true,
+                pristine: !provider.recovery,
                 resetAt: 1900000000,
                 code: event === "reserve" ? provider.code : "ok",
               },
@@ -650,4 +659,56 @@ it("AI-3 · reject bad generated IDs while keeping the selected word valid", asy
     expect(calls.at(-1)).toBe("failed");
     expect(calls).not.toContain("success");
   }
+});
+
+it("AI-11 · only explicit password recovery with zero key use and an atomic grant dispatches", async () => {
+  const { send, calls, provider } = harness();
+  const cfg = {
+    ...env,
+    LESY_EMAIL_OTP: "",
+    LESY_ROUTE_APPROVAL: "",
+    LESY_SMOKE_OPERATOR: "password:" + actor,
+  };
+  const invoke = (
+    action = "operator-schema-recovery",
+    consent = "one-schema-recovery-cohere-zdr",
+  ) =>
+    new Request(origin + "/api/help", {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer fixture",
+        "x-lesy-action": action,
+        "x-lesy-consent": consent,
+      },
+    });
+  expect((await send(invoke(), cfg)).status).toBe(409);
+  provider.recovery = true;
+  for (const r of [
+    await send(invoke(), cfg, crypto.randomUUID()),
+    await send(invoke(), { ...cfg, LESY_SMOKE_OPERATOR: actor }),
+    await send(invoke(), { ...cfg, LESY_EMAIL_OTP: "verified" }),
+    await send(invoke(), { ...cfg, VERCEL_ENV: "production" }),
+    await send(
+      invoke("operator-sample", "one-original-sample-cohere-zdr"),
+      cfg,
+    ),
+    await send(invoke(undefined, "one-original-sample-cohere-zdr"), cfg),
+  ])
+    expect(r.ok).toBe(false);
+  provider.credit.usage = 0.01;
+  expect((await send(invoke(), cfg)).status).toBe(503);
+  provider.credit.usage = 0;
+  provider.route.safety_retention = true;
+  expect((await send(invoke(), cfg)).status).toBe(503);
+  provider.route.safety_retention = false;
+  provider.code = "duplicate";
+  expect((await send(invoke(), cfg)).status).toBe(409);
+  expect(calls).not.toContain("dispatch");
+  provider.code = "ok";
+  expect((await send(invoke(), cfg)).status).toBe(200);
+  expect(calls.slice(-3)).toEqual(["recovery", "dispatch", "success"]);
+  expect(JSON.parse(JSON.parse(provider.body).input).paragraph).toBe(
+    q.paragraph,
+  );
 });

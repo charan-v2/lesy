@@ -38,7 +38,13 @@ async function client() {
     }),
   };
 }
-export function Operator({ code }: { code: string | null }) {
+export function Operator({
+  code,
+  recovery,
+}: {
+  code: string | null;
+  recovery: boolean;
+}) {
   const auth = useRef<InstanceType<typeof AuthClient> | null>(null);
   const locked = useRef(false);
   const [phase, set] = useState("Checking access…");
@@ -46,6 +52,7 @@ export function Operator({ code }: { code: string | null }) {
     void (async () => {
       const { auth: c, password } = await client();
       auth.current = c;
+      if (recovery && password !== true) throw Error();
       if (password === true) {
         if (code !== null) throw Error();
         set("password");
@@ -110,8 +117,12 @@ export function Operator({ code }: { code: string | null }) {
         signal: AbortSignal.timeout(60000),
         headers: {
           authorization: "Bearer " + session.access_token,
-          "x-lesy-action": "operator-sample",
-          "x-lesy-consent": "one-original-sample-cohere-zdr",
+          "x-lesy-action": recovery
+            ? "operator-schema-recovery"
+            : "operator-sample",
+          "x-lesy-consent": recovery
+            ? "one-schema-recovery-cohere-zdr"
+            : "one-original-sample-cohere-zdr",
         },
       });
       if (!result.ok) {
@@ -179,7 +190,7 @@ export function Operator({ code }: { code: string | null }) {
             $2 budget.
           </p>
           <button style={{ padding: 14 }} onClick={() => void run()}>
-            Run one paid sample
+            {recovery ? "Run one paid recovery sample" : "Run one paid sample"}
           </button>
           <button
             style={{ padding: 14 }}
