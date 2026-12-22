@@ -50,6 +50,18 @@ export async function serve(
       !publicKey?.startsWith("sb_publishable_")
     )
       return fail(503);
+    if (req.headers.get("x-lesy-action") === "operator-config") {
+      if (
+        req.method !== "GET" ||
+        url.search ||
+        !(
+          env.LESY_SMOKE_OPERATOR === "enroll" ||
+          z.uuid().safeParse(env.LESY_SMOKE_OPERATOR).success
+        )
+      )
+        return fail(404);
+      return json({ authUrl, publicKey });
+    }
     if (req.headers.get("x-lesy-action") === "operator-sample") {
       const owner = env.LESY_SMOKE_OPERATOR;
       if (

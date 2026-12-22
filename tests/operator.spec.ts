@@ -1,0 +1,55 @@
+import { test, expect } from "@playwright/test";
+test("AI-9 · PKCE callback waits for a separate one-shot action", async ({
+  page,
+}) => {
+  let paid = 0;
+  await page.route("**/api/help", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET")
+      return route.fulfill({
+        json: { authUrl: "https://test.supabase.co", publicKey: "fixture" },
+      });
+    expect(req.headers()["x-lesy-action"]).toBe("operator-sample");
+    expect(req.postData()).toBeNull();
+    paid++;
+    await route.fulfill({
+      json: { verb: true, translation: true, micros: 567 },
+    });
+  });
+  await page.route("https://test.supabase.co/**", async (route) => {
+    const req = route.request();
+    if (req.url().includes("/otp")) {
+      expect(req.postDataJSON().code_challenge_method).toBe("s256");
+      return route.fulfill({ json: {} });
+    }
+    if (req.url().includes("/token")) {
+      expect(req.postDataJSON().code_verifier).toBeTruthy();
+      return route.fulfill({
+        json: {
+          access_token: "sample-token",
+          refresh_token: "sample-refresh",
+          expires_in: 3600,
+          token_type: "bearer",
+          user: { id: "fixture" },
+        },
+      });
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/?operator=1&code=orphan");
+  await expect(page.getByText(/Access unavailable/)).toBeVisible();
+  await page.goto("/?operator=1");
+  await page.getByLabel("Owner email").fill("owner@example.invalid");
+  await page.getByText("Send sign-in link").click();
+  await expect(page.getByText(/Open the email/)).toBeVisible();
+  await page.goto("/?operator=1&code=fixture");
+  await expect(page.getByText("Run one paid sample")).toBeVisible();
+  expect(page.url()).not.toContain("code=");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    "sample-token",
+  );
+  expect(paid).toBe(0);
+  await page.getByText("Run one paid sample").click();
+  await expect(page.getByText(/Translation passed/)).toBeVisible();
+  expect(paid).toBe(1);
+});

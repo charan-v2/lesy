@@ -612,5 +612,15 @@ function Reader({
     </>
   );
 }
-void configure();
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+const params = new URLSearchParams(location.search);
+if (params.get("operator") === "1") {
+  const code = params.get("code");
+  history.replaceState(null, "", "/");
+  void import("./Operator").then(({ Operator }) =>
+    root.render(<Operator code={code} />),
+  );
+} else {
+  void configure();
+  root.render(<App />);
+}

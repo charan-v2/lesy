@@ -386,3 +386,41 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
   expect((await send(invoke(), config)).status).toBe(409);
   expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
 });
+
+it("AI-9 · operator enrollment cannot enable reader OTP or spend", async () => {
+  const config = {
+    ...env,
+    LESY_EMAIL_OTP: "",
+    LESY_ROUTE_APPROVAL: "",
+    LESY_SMOKE_OPERATOR: "enroll",
+  };
+  const request = new Request(origin + "/api/help", {
+    headers: { "x-lesy-action": "operator-config" },
+  });
+  expect((await serve(request, config)).status).toBe(200);
+  expect(
+    (await serve(request, { ...config, LESY_SMOKE_OPERATOR: "" })).status,
+  ).toBe(404);
+  expect(
+    (await serve(request, { ...config, VERCEL_ENV: "production" })).status,
+  ).toBe(404);
+  expect((await serve(new Request(origin + "/api/help"), config)).status).toBe(
+    503,
+  );
+  expect(
+    (
+      await serve(
+        new Request(origin + "/api/help", {
+          method: "POST",
+          headers: {
+            "x-lesy-action": "operator-sample",
+            origin,
+            authorization: "Bearer fixture",
+            "x-lesy-consent": "one-original-sample-cohere-zdr",
+          },
+        }),
+        config,
+      )
+    ).status,
+  ).toBe(403);
+});
