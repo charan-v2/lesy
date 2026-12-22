@@ -10,6 +10,7 @@ export async function withDatabase(
   connection: string | undefined,
   project: string,
   run: (db: Database) => Promise<Response>,
+  diagnose?: (kind: string) => void,
 ) {
   let client: Client | undefined;
   try {
@@ -18,14 +19,21 @@ export async function withDatabase(
       url.protocol !== "postgresql:" ||
       !url.hostname.endsWith(".pooler.supabase.com") ||
       url.port !== "6543" ||
-      url.search ||
+      (url.search &&
+        !["?sslmode=require", "?sslmode=verify-full"].includes(url.search)) ||
       url.hash ||
       url.pathname !== "/postgres" ||
       url.username !== "lesy_meter." + project ||
       !/^[a-z_]+\.[a-z0-9]+$/.test(url.username) ||
       !url.password
-    )
+    ) {
+      diagnose?.(
+        url.username !== "lesy_meter." + project
+          ? "role-or-project"
+          : "connection-format",
+      );
       return fail(503);
+    }
     const db = {
       async query(sql: string, values: (string | null)[]) {
         if (!client) {
@@ -48,7 +56,27 @@ export async function withDatabase(
       },
     };
     return await run(db);
-  } catch {
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error ? String(error.code) : "";
+    const safe = [
+      "28P01",
+      "28000",
+      "42501",
+      "42883",
+      "3F000",
+      "XX000",
+      "ENOTFOUND",
+      "ETIMEDOUT",
+      "ECONNREFUSED",
+      "SELF_SIGNED_CERT_IN_CHAIN",
+      "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+      "ERR_TLS_CERT_ALTNAME_INVALID",
+    ];
+    diagnose?.(
+      safe.includes(code) ? code : client ? "database-request" : "invalid-url",
+    );
     return fail(503);
   } finally {
     await client?.end().catch(() => {});

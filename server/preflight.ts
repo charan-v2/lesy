@@ -53,6 +53,7 @@ if (import.meta.main) {
             unused: meter.pristine === true,
           });
         },
+        (kind) => console.info("Lesy connection stage", kind),
       );
       console.info(
         "Lesy database",
