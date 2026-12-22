@@ -87,3 +87,5 @@ AI-13 · Given exactly the two failed sample tickets with both full holds, the v
 
 ### AI-14 · Paid non-thinking model check
 Given three failed fixed samples and their intact holds, when a new verified staging operator consents to the same fixed sample, allow one atomic reservation only. Reject stale identities, changed input, duplicates, insufficient funds or uncertain privacy metadata. Require an exact paid ZDR endpoint excluding Safety Retention, strict structured output and complete stop. Check metadata before choosing the model, then exercise concurrent reservations and the browser with isolated fixtures. No reader activation, automatic retry or production change.
+
+AI-15 · Given a complete structured reply, when mapping term IDs, restore spelling from the selected paragraph. Reject invalid, repeated or missing selected IDs. Report a fixed rejection category without exposing text. Keep all existing safety checks and never retry.

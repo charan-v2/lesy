@@ -49,32 +49,42 @@ export const allowance = z.object({
 });
 export type Allowance = z.infer<typeof allowance>;
 export const consent = "openrouter-nebius-fp8-paragraph-v2";
+export class InvalidAnswer extends Error {
+  readonly code:
+    "text" | "terms" | "parts" | "duplicate" | "form" | "selection" | "hints";
+  constructor(code: InvalidAnswer["code"]) {
+    super("Invalid answer");
+    this.code = code;
+  }
+}
 function check(text: string, max: number) {
   if (
     !text.trim() ||
     text.length > max ||
     /[<>\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/.test(text)
   )
-    throw Error();
+    throw new InvalidAnswer("text");
 }
 export function validate(q: Query, raw: unknown) {
   const selected = target(q),
     list = tokens(q),
     result = format.parse(raw);
   const seen = new Set<number>();
-  if (!result.terms.length || result.terms.length > 6) throw Error();
+  if (!result.terms.length || result.terms.length > 6)
+    throw new InvalidAnswer("terms");
   for (const t of result.terms) {
     check(t.lemma, 100);
     check(t.german, 300);
     check(t.english, 180);
-    if (!t.parts.length || t.parts.length > 6) throw Error();
+    if (!t.parts.length || t.parts.length > 6) throw new InvalidAnswer("parts");
     for (const part of t.parts) {
-      if (seen.has(part.id) || list[part.id]?.segment !== part.form)
-        throw Error();
+      if (seen.has(part.id)) throw new InvalidAnswer("duplicate");
+      if (list[part.id]?.segment !== part.form) throw new InvalidAnswer("form");
       seen.add(part.id);
     }
   }
-  if (selected !== null && !seen.has(selected)) throw Error();
+  if (selected !== null && !seen.has(selected))
+    throw new InvalidAnswer("selection");
   check(result.translation, 3000);
   check(result.hint, 350);
   check(result.strongerHint, 350);
@@ -84,6 +94,6 @@ export function validate(q: Query, raw: unknown) {
       h.includes(result.translation),
     )
   )
-    throw Error();
+    throw new InvalidAnswer("hints");
   return result;
 }

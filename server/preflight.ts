@@ -28,6 +28,7 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
       !env.LESY_ROUTE_APPROVAL,
     finalBudgetReady: !!cap && finalBudget(cap),
     nonRenewingTwoDollarCap: !!cap,
+    keyRemainingMicros: cap?.remainingMicros ?? null,
     keyUsageMicros: cap?.usageMicros ?? null,
     unusedTwoDollars: cap?.pristine === true,
     eligibleNoSafetyRetention: route?.eligible === true,

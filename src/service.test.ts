@@ -40,6 +40,10 @@ const answer = {
   strongerHint: "Das Verb hat zwei Teile.",
   translation: "He boarded the train.",
 };
+const wireAnswer = {
+  ...answer,
+  terms: [{ ...answer.terms[0], parts: [1, 5] }],
+};
 const route = {
   model_id: "qwen/qwen3-30b-a3b-instruct-2507",
   provider_name: "Nebius",
@@ -78,7 +82,7 @@ function harness() {
     route: { ...route },
     body: "",
     code: "ok",
-    output: JSON.stringify(answer),
+    output: JSON.stringify(wireAnswer),
     fail: false,
     missingCost: false,
     recovery: false,
@@ -215,6 +219,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     enrollmentOnly: false,
     finalBudgetReady: false,
     nonRenewingTwoDollarCap: true,
+    keyRemainingMicros: 2000000,
     keyUsageMicros: 0,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
@@ -341,8 +346,8 @@ it("AI-6 · no automatic retries or daily debit on malformed, unsafe, or failed 
     { fail: true },
     { missingCost: true },
     { output: "bad" },
-    { output: JSON.stringify({ ...answer, translation: "<script>" }) },
-    { output: JSON.stringify({ ...answer, hint: "h".repeat(360) }) },
+    { output: JSON.stringify({ ...wireAnswer, translation: "<script>" }) },
+    { output: JSON.stringify({ ...wireAnswer, hint: "h".repeat(360) }) },
   ]) {
     const { provider, send, calls } = harness();
     Object.assign(provider, bad);
@@ -640,9 +645,9 @@ it("AI-3 · Nebius accepts only the supported schema subset on the wire", async 
   });
   expect(body.response_format.json_schema.strict).toBe(true);
   const schema = body.response_format.json_schema.schema;
-  expect(
-    schema.properties.terms.items.properties.parts.items.properties.id,
-  ).toEqual({ type: "integer" });
+  expect(schema.properties.terms.items.properties.parts.items).toEqual({
+    type: "integer",
+  });
   function check(node: Record<string, unknown>) {
     if (node.type === "object") {
       expect(Object.keys(node).sort()).toEqual([
@@ -672,7 +677,7 @@ it("AI-3 · reject bad generated IDs while keeping the selected word valid", asy
     const term = answer.terms[0];
     provider.output = JSON.stringify({
       ...answer,
-      terms: [{ ...term, parts: [term.parts[0], { id, form: "ein" }] }],
+      terms: [{ ...term, parts: [1, id] }],
     });
     expect((await send()).status).toBe(502);
     expect(calls.at(-1)).toBe("failed");
@@ -734,7 +739,7 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
 
 it("AI-12 · never accept truncation or expose provider details", async () => {
   const { generate } = await import("../server/provider.ts");
-  const message = { role: "assistant", content: JSON.stringify(answer) };
+  const message = { role: "assistant", content: JSON.stringify(wireAnswer) };
   const usage = { cost: 0.0001, prompt_tokens: 200, completion_tokens: 300 };
   const choice = { finish_reason: "stop", message };
   for (const change of [
@@ -825,4 +830,47 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
   provider.code = "duplicate";
   expect((await send(invoke(), cfg)).status).toBe(409);
   expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
+});
+
+it("AI-15 · preserve literal forms from IDs and classify semantic failures without text", async () => {
+  const { generate } = await import("../server/provider.ts");
+  const run = (parts: number[], hint = answer.hint) =>
+    generate(q, "fixture", async () =>
+      Response.json({
+        model: route.model_id,
+        provider: "Nebius",
+        usage: { cost: 0.000153, prompt_tokens: 192, completion_tokens: 446 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              role: "assistant",
+              content: JSON.stringify({
+                ...wireAnswer,
+                hint,
+                terms: [{ ...wireAnswer.terms[0], parts }],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  expect((await run([1, 5])).answer).toEqual(answer);
+  for (const [parts, stage] of [
+    [[1, 6], "answer-id-range"],
+    [[1, 1], "answer-duplicate"],
+    [[5], "answer-selection"],
+    [[], "answer-parts"],
+  ] as [number[], string][]) {
+    await expect(run(parts)).rejects.toMatchObject({
+      stage,
+      message: "Generation failed",
+    });
+  }
+  await expect(run([1, 5], answer.strongerHint)).rejects.toMatchObject({
+    stage: "answer-hints",
+  });
+  await expect(run([1, 5], "<private>")).rejects.toMatchObject({
+    stage: "answer-text",
+  });
 });
