@@ -45,7 +45,7 @@ export type Answer = z.infer<typeof format>;
 export const allowance = z.object({
   remaining: z.int().min(0).max(30),
   resetAt: z.int().positive(),
-  code: z.enum(["ok", "personal", "shared", "busy", "duplicate"]),
+  code: z.enum(["ok", "personal", "shared", "busy", "duplicate", "network"]),
 });
 export type Allowance = z.infer<typeof allowance>;
 export const consent = "openrouter-deepinfra-fp8-paragraph-v2";

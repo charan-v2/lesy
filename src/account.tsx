@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient, Session } from "@supabase/auth-js";
 import { allowance, type Allowance } from "./help";
 
+type Identity = Session | { guest: true; user: { id: string; email?: never } };
 type State = {
   auth?: InstanceType<typeof AuthClient>;
-  session?: Session;
+  session?: Identity;
   quota?: Allowance;
   busy?: boolean;
   error?: boolean;
@@ -41,7 +42,7 @@ export function clearCache(book?: string) {
   }
 }
 export async function helpRequest(
-  session: Session,
+  session: Identity,
   body: unknown,
   headers: Record<string, string>,
 ) {
@@ -49,7 +50,9 @@ export async function helpRequest(
     method: "POST",
     headers: {
       ...(qaSession ? { "x-lesy-qa": "quality-v4" } : {}),
-      authorization: "Bearer " + session.access_token,
+      ...("guest" in session
+        ? { "x-lesy-browser": session.user.id }
+        : { authorization: "Bearer " + session.access_token }),
       "content-type": "application/json",
       ...headers,
     },
@@ -77,7 +80,7 @@ export async function refresh() {
     if (version === revision) change({ ...state, error: true });
   }
 }
-export function begin(session: Session) {
+export function begin(session: Identity) {
   if (state.busy || session !== state.session) return;
   const version = ++revision;
   change({ ...state, busy: true });
@@ -91,13 +94,24 @@ export function begin(session: Session) {
 export async function configure(qa = false) {
   qaSession = qa;
   try {
-    const response = await fetch("/api/help", {
-      headers: qa ? { "x-lesy-qa": "quality-v4" } : {},
-      cache: "no-store",
-      redirect: "error",
-    });
+    const init = () =>
+      fetch("/api/help", {
+        headers: qa
+          ? { "x-lesy-qa": "quality-v4" }
+          : { "x-lesy-init": "browser" },
+        cache: "no-store",
+        redirect: "error",
+      });
+    const response =
+      !qa && navigator.locks
+        ? await navigator.locks.request("lesy.guest.init", init)
+        : await init();
     if (!response.ok) return;
-    const { authUrl, publicKey, password } = await response.json();
+    const { authUrl, publicKey, password, guest } = await response.json();
+    if (!qa && typeof guest === "string") {
+      change({ session: { guest: true, user: { id: guest } } });
+      return;
+    }
     if (qa && password !== true) return;
     if (
       !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl) ||
@@ -159,6 +173,27 @@ export function Account({ children }: { children?: React.ReactNode }) {
     );
     return () => clearTimeout(timer);
   }, [quota, error]);
+  if (session && "guest" in session)
+    return (
+      <div className="access">
+        {quota && (
+          <small>
+            {quota.remaining} of 30 left · Resets at midnight in Berlin
+          </small>
+        )}
+        {error ? (
+          <aside role="alert">Help unavailable. Check cookies or reload.</aside>
+        ) : !quota ? (
+          <div role="status">Checking allowance…</div>
+        ) : null}
+        {children ?? (
+          <p>
+            A 30-day cookie tracks this browser’s allowance. Shared networks
+            have hourly limits. Saved help stays in this tab.
+          </p>
+        )}
+      </div>
+    );
   if (!auth) return <div className="notice">Live help isn’t enabled here.</div>;
   async function submit() {
     if (!auth || working) return;
@@ -300,13 +335,13 @@ export function Account({ children }: { children?: React.ReactNode }) {
   );
 }
 export function User() {
-  const { auth } = useAccount();
+  const { auth, session } = useAccount();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
-        disabled={!auth}
+        disabled={!auth && !session}
         aria-label="User"
         aria-haspopup="dialog"
         onClick={() => {
@@ -347,7 +382,7 @@ export function User() {
   );
 }
 export function Tip() {
-  const { auth } = useAccount();
+  const { auth, session } = useAccount();
   const [seen, hide] = useState(() => {
     try {
       return !!localStorage.getItem("lesy.tip");
@@ -356,12 +391,12 @@ export function Tip() {
     }
   });
   useEffect(() => {
-    if (auth)
+    if (auth || session)
       try {
         localStorage.setItem("lesy.tip", "1");
       } catch {}
-  }, [auth]);
-  return auth && !seen ? (
+  }, [auth, session]);
+  return (auth || session) && !seen ? (
     <div className="tip">
       Double-tap a word or hold a paragraph for help.
       <button aria-label="Dismiss tip" onClick={() => hide(true)}>

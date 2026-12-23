@@ -134,6 +134,25 @@ function harness() {
   const run: typeof withDatabase = async (_url, _project, fn) =>
     fn({
       async query(_sql, [user, event, id, cost]) {
+        if (_sql.includes("network_key"))
+          return { rows: [{ secret: "x".repeat(72) }] };
+        if (_sql.includes("lesy_meter.guest(")) {
+          if (id === "check") return { rows: [{ result: { actor } }] };
+          expect(id).toBe("reserve");
+          calls.push("guest-reserve");
+          return {
+            rows: [
+              {
+                result: {
+                  code: provider.code,
+                  pristine: false,
+                  remaining: 30,
+                  resetAt: 1900000000,
+                },
+              },
+            ],
+          };
+        }
         expect(user).toBe(actor);
         if (_sql.includes("model_sample")) {
           expect(event).toBe("101115cf-8ec5-46e9-93aa-41496a7ca7d7");
@@ -1051,4 +1070,74 @@ it("AI-20 · keep the word gloss independent of a complete sentence across the w
       ],
     }).translation,
   ).toBe("Good morning!");
+});
+it("AI-21 guest session uses an opaque secure cookie and only the platform IP", async () => {
+  const { guestSession } = await import("../server/guest.ts");
+  let digest = "";
+  const db = {
+    query: async (sql: string, args: (string | null)[]) => {
+      if (sql.includes("network_key"))
+        return { rows: [{ secret: "x".repeat(72) }] };
+      expect(JSON.stringify(args)).not.toContain("192.0.2.");
+      if (args[2] === "issue") digest = args[0]!;
+      return {
+        rows: [{ result: { actor: args[0] === digest ? actor : null } }],
+      };
+    },
+  };
+  const ip = { "x-vercel-forwarded-for": "192.0.2.8" };
+  const init = (await guestSession(
+    new Request(origin, { headers: ip }),
+    db,
+  )) as Response;
+  const header = init.headers.get("set-cookie")!;
+  expect(header).toContain("Secure; HttpOnly; SameSite=Strict; Path=/");
+  expect(header).not.toContain(actor);
+  const cookie = header.split(";")[0];
+  const request = (c: string, network: Record<string, string> = ip) =>
+    guestSession(
+      new Request(origin, {
+        method: "POST",
+        headers: { ...network, cookie: c, "x-lesy-browser": actor },
+      }),
+      db,
+    );
+  expect(await request(cookie)).toMatchObject({ actor });
+  expect(await request(cookie.slice(0, -2) + "!!")).toMatchObject({
+    status: 401,
+  });
+  expect(
+    await request(cookie, { "x-forwarded-for": "192.0.2.8" }),
+  ).toMatchObject({ status: 403 });
+});
+it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", async () => {
+  const { provider, send, calls } = harness();
+  const cfg = {
+    ...env,
+    LESY_SMOKE_OPERATOR: "enroll",
+    LESY_ROUTE_APPROVAL: "",
+    LESY_EMAIL_OTP: "",
+    LESY_GUEST_BETA: "deepinfra-zdr-v1",
+  };
+  const invoke = () => {
+    const r = post(q, {
+      "x-vercel-forwarded-for": "192.0.2.4",
+      "x-lesy-browser": actor,
+      cookie: "__Host-lesy=" + "a".repeat(43),
+    });
+    r.headers.delete("authorization");
+    return r;
+  };
+  const bad = invoke();
+  bad.headers.delete("x-lesy-consent");
+  expect((await send(bad, cfg)).status).toBe(403);
+  expect(
+    (await send(invoke(), { ...cfg, VERCEL_ENV: "production" })).status,
+  ).toBe(404);
+  provider.code = "network";
+  expect((await send(invoke(), cfg)).status).toBe(429);
+  expect(calls).not.toContain("dispatch");
+  provider.code = "ok";
+  expect((await send(invoke(), cfg)).status).toBe(200);
+  expect(calls.slice(-3)).toEqual(["guest-reserve", "dispatch", "success"]);
 });

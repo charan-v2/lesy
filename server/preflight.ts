@@ -1,3 +1,4 @@
+import { guestMode } from "./guest.ts";
 import {
   qaOwner,
   schemaRecovery,
@@ -91,6 +92,16 @@ if (import.meta.main) {
               )
             ).rows[0]?.code === "ok";
           return Response.json({
+            guestReady:
+              guestMode(process.env) &&
+              result.sampleReady === true &&
+              result.nonRenewingTwoDollarCap === true &&
+              (
+                await db.query(
+                  "select length(lesy_meter.network_key())>=64 as ready",
+                  [],
+                )
+              ).rows[0]?.ready === true,
             qualityV4Ready,
             finalReady,
             recoveryReady,

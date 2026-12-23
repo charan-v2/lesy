@@ -30,3 +30,5 @@ Run affected rows for a change and the full matrix before release. Record pass, 
 - [ ] For each bug record symptom → missed assumption → reusable guardrail → evidence. Keep durable lessons in the contract or tests. Exclude personal details, copyrighted passages and secrets. Give one consolidated result with checks and gaps. Own repeatable QA.
 
 Adapted from [Spec Kit’s quickstart](https://github.github.com/spec-kit/quickstart.html), [cross-artifact consistency checks](https://github.com/github/spec-kit/blob/main/docs/reference/agentic-sdd.md) and [Playwright’s user-visible testing guidance](https://playwright.dev/docs/best-practices).
+
+AI-21 guest gate: verify protected alias, no Lesy login, denied tampered cookies, shared-network and parallel limits, import and local reading. For authorized live QA use the original sample only. Record before/after ledger and verify one word lookup, cached paragraph tabs and unchanged allowance across views. Keep production off pending review.

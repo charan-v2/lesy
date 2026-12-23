@@ -9,7 +9,7 @@ Lesy is a prototype mobile-first EPUB reader for learners of German.
 - `staging` is the development and QA branch. Keep `main` for reviewed releases. Test the latest staging build before opening or merging a release PR to `main`.
 - Use the stable, protected Vercel Git branch URL for routine testing. It updates to the latest successful staging deployment. Vercel still generates a separate URL for each commit; use that URL or the deployment dashboard only when verifying an exact build or isolating browser data. See [Vercel's URL guide](https://vercel.com/docs/deployments/generated-urls).
 - Browser-local EPUBs and progress belong to the exact site origin. Keep using the staging branch URL if you want the same test shelf across builds. Moving from an old preview URL to staging does not move its shelf.
-- Keep deployment protection enabled. Use repository-owned practice EPUBs for QA, never a user's private EPUB. Every build serves the same reader. Optional email-code sign-in and lookups are gated to the protected staging branch. No production changes are made by a staging push.
+- Keep deployment protection enabled. Use repository-owned practice EPUBs for QA, never a user's private EPUB. Every build serves the same reader. Guest lookups require the protected staging branch. No production changes are made by a staging push.
 
 ## Start reading
 
@@ -20,7 +20,7 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. In **Library**, tap [Das letzte Licht](public/sample.epub) or **Zwei Märchen** under **Samples**. The **+** beside **Imported books** opens the EPUB file picker. **User** is available only with verified staging email-code configuration.
+Open the local address printed by Vite. In **Library**, tap [Das letzte Licht](public/sample.epub) or **Zwei Märchen** under **Samples**. The **+** beside **Imported books** opens the EPUB file picker. On guest staging, **User** shows the browser allowance.
 
 Tap **Lesy** to return. Each row shows progress from the saved word, reaching 100% on the final page. Reopening a book restores the page containing that word, even after reflow. Opening a sample never adds a library import. An exact copy made by the old practice shortcut shares one visible sample row with the latest place. Its stored copy stays intact. Different texts with the same title keep separate rows.
 
@@ -38,7 +38,7 @@ Tap the list icon at top right for the full-page **Table of contents**. Close wi
 
 Turn pages with the arrows beside the page count, a horizontal swipe anywhere on the reading surface or the left and right arrow keys. The centered title and chapter line are labels. Tap the list icon for navigation.
 
-Double-tap a word to select that occurrence. Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Keyboard and screen reader users can reach **Paragraph help** and **Word on this page** after the page controls in tab order. Confirm an occurrence with **Word help**. Close with ×, Escape, a backdrop tap or a downward drag on the handle. When available, sign in with an email code in the sheet or in **User**. Nothing from the book leaves the device until **Send for one lookup**. This sends the current paragraph and, for word help, the selected word to OpenRouter and DeepInfra. Otherwise the sheet explains that live help is off.
+Double-tap a word to select that occurrence. Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Keyboard and screen reader users can reach **Paragraph help** and **Word on this page** after the page controls in tab order. Confirm an occurrence with **Word help**. Close with ×, Escape, a backdrop tap or a downward drag on the handle. Guest help needs no Lesy sign-in. Nothing from the book leaves the device until **Send for one lookup**. This sends the current paragraph and, for word help, the selected word to OpenRouter and DeepInfra. Otherwise the sheet explains that live help is off.
 
 Reading works without a login. IndexedDB keeps extracted book text and progress in this browser on this origin. While a position write is pending, tab storage keeps the word index, percentage and timestamp so an immediate reload can recover them. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 
@@ -50,7 +50,7 @@ See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local r
 
 Each successful new explanation uses one of 30 daily lookups. The allowance resets at midnight in Berlin. Open **Das letzte Licht**, double-tap *stieg* in *Er stieg in den Zug ein.* and approve once. From a fresh allowance expect 29 left. Close and hold the same paragraph. Check Vocabulary, Hints, Translation and double-tap *ein*. Expect 29 throughout. Try a word outside the saved explanation to see a new consent prompt. Cancel without sending.
 
-The cache lasts in this browser tab through reloads. Sign out in **User** on shared devices. Closing the tab or clearing browser data can lose cached results. Read the [staging prerequisites](docs/ARCHITECTURE.md#staging-prerequisites) before any real lookup.
+The cache lasts in this browser tab through reloads. Close the tab on shared devices. Closing the tab or clearing browser data can lose cached results. Read the [staging prerequisites](docs/ARCHITECTURE.md#guest-beta) before any real lookup.
 
 ## German reading sample
 

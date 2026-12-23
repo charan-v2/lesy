@@ -62,3 +62,11 @@ After v3 settled, a copied English gloss reached Translation. The UI reads the s
 Only [ticket five](../server/quality-v4.sql) may run at `/?operator=quality-v4`. Staging verified [Qwen 235B](https://huggingface.co/Qwen/Qwen3-235B-A22B-Instruct-2507) on [DeepInfra FP8](https://openrouter.ai/api/v1/models/qwen/qwen3-235b-a22b-2507/endpoints) against the authenticated ZDR list before switching. Recheck privacy and price before dispatch. Confirm 28 remaining before, 27 after success. Stop either way, sign out and disable QA.
 
 **Campaign closed.** The operator procedures above are historical. All five QA tickets are consumed. Keep the staging operator in enrollment-only mode, all operator UUIDs empty and reader activation flags unset. See the [verified result and remaining release checks](GERMAN-EVAL.md#protected-staging-result--2026-12-23).
+
+## Guest beta
+
+AI-21 supersedes the historical email and operator paths. Apply [guest.sql](../server/guest.sql) once to the dedicated staging ledger. Keep previous activation flags off and enrollment inert. Only staging Preview uses LESY_GUEST_BETA=deepinfra-zdr-v1. Clear that setting and redeploy to disable guest access. Vercel protection stays on.
+
+The 30-day opaque browser cookie has 256 random bits, Secure, HttpOnly, SameSite Strict and host scope. PostgreSQL stores a digest and random account ID. The ID scopes tab cache and cannot authorize a request by itself. Clearing cookies creates a new allowance, so this is per browser, not per human. Web Locks serialize initialization where supported. Mismatched tabs must reload.
+
+Only [Vercel’s platform IP](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for) feeds an hourly keyed digest. No raw address goes to the ledger. Each UTC hour allows 20 new browser IDs and 60 reservations per address across shared users. Expired mappings are pruned on subsequent traffic. The existing pool lock serializes network and browser reservations. Failed calls keep the full $0.32 hold. Daily quota resets at Berlin midnight. Preserve prior holds. Only deliberate consent sends the selected paragraph and necessary selection metadata to OpenRouter and DeepInfra.

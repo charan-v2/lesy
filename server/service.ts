@@ -1,3 +1,4 @@
+import { guestMode, guestSession } from "./guest.ts";
 import {
   qaOwner,
   recoveryTicket,
@@ -69,6 +70,28 @@ export async function serve(
     )
       return fail(503);
     const action = req.headers.get("x-lesy-action");
+    const guest = guestMode(env);
+    if (guest) {
+      if (
+        url.search ||
+        req.headers.has("x-lesy-qa") ||
+        (action && action !== "allowance") ||
+        !env.LESY_DATABASE_URL ||
+        !key
+      )
+        return fail(403);
+      if (req.method === "GET") {
+        if (req.headers.get("x-lesy-init") !== "browser") return fail(403);
+        return run(
+          env.LESY_DATABASE_URL,
+          new URL(authUrl).hostname.split(".")[0],
+          async (db) => {
+            const result = await guestSession(req, db);
+            return result instanceof Response ? result : fail(503);
+          },
+        );
+      }
+    }
     const final =
       action === "operator-model" || action === "operator-model-config";
     const finalId = finalOwner(env);
@@ -199,7 +222,7 @@ export async function serve(
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
       env.LESY_ROUTE_APPROVAL === "deepinfra-fp8-zdr-only-no-logging-v1";
-    if (url.search || (!qa && !emailReady)) return fail(503);
+    if (url.search || (!guest && !qa && !emailReady)) return fail(503);
     if (req.method === "GET")
       return json({ authUrl, publicKey, ...(qa ? { password: true } : {}) });
     if (req.method !== "POST") return fail(405);
@@ -212,7 +235,7 @@ export async function serve(
     const bearer = /^Bearer (\S{1,8192})$/.exec(
       req.headers.get("authorization") ?? "",
     );
-    if (!bearer) return fail(401);
+    if (!guest && !bearer) return fail(401);
     const status = req.headers.get("x-lesy-action") === "allowance";
     const id = req.headers.get("idempotency-key");
     if (
@@ -221,17 +244,21 @@ export async function serve(
         !z.uuid().safeParse(id).success)
     )
       return fail(403);
-    if (!env.LESY_DATABASE_URL || !key || (!qa && !approved)) return fail(503);
-    const actor = await identify(
-      authUrl,
-      publicKey,
-      bearer[1],
-      transport,
-      qa ? qaId : undefined,
-      qa ? "qa" : false,
-    );
-    if (qa && actor !== qaId) return fail(403);
-    if (!z.uuid().safeParse(actor).success || !actor) return fail(401);
+    if (!env.LESY_DATABASE_URL || !key || (!guest && !qa && !approved))
+      return fail(503);
+    const identified = guest
+      ? null
+      : await identify(
+          authUrl,
+          publicKey,
+          bearer![1],
+          transport,
+          qa ? qaId : undefined,
+          qa ? "qa" : false,
+        );
+    if (qa && identified !== qaId) return fail(403);
+    if (!guest && (!z.uuid().safeParse(identified).success || !identified))
+      return fail(401);
     const q = await (async () => {
       if (status) return null;
       try {
@@ -256,6 +283,10 @@ export async function serve(
       env.LESY_DATABASE_URL,
       new URL(authUrl).hostname.split(".")[0],
       async (db) => {
+        const browser = guest ? await guestSession(req, db) : null;
+        if (browser instanceof Response) return browser;
+        const actor = browser?.actor ?? identified;
+        if (!actor) return fail(401);
         const account = ledger(db, actor, qa);
         const current = await account("status");
         if (status || current.code !== "ok")
@@ -272,12 +303,14 @@ export async function serve(
           );
         if (
           (current.pristine && !cap.pristine) ||
-          !(qa
+          !(qa || guest
             ? (await routeStatus(key, transport)).sampleReady
             : await eligible(key, transport))
         )
           return fail(503);
-        const held = await account("reserve", id);
+        const held = browser
+          ? state.parse(await browser.reserve(id))
+          : await account("reserve", id);
         if (held.code !== "ok")
           return json({ allowance: allowance.parse(held) }, 429);
         let result;

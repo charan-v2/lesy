@@ -341,3 +341,45 @@ test("AI-16 · protected sample reuses reader tabs, source occurrence and cache"
   await page.getByText("Sign out").click();
   await expect(page.getByLabel("Operator password")).toBeVisible();
 });
+test("AI-21 guest opens sample without login and caches one consented lookup", async ({
+  page,
+}) => {
+  let sent = 0;
+  await page.route("**/api/help", async (r) => {
+    const req = r.request();
+    if (req.method() === "GET") return r.fulfill({ json: { guest: uid } });
+    expect(req.headers()["x-lesy-browser"]).toBe(uid);
+    expect(req.headers().authorization).toBeUndefined();
+    if (req.headers()["x-lesy-action"] !== "allowance") {
+      expect(req.headers()["x-lesy-consent"]).toContain("deepinfra");
+      expect(req.postDataJSON()).toEqual({
+        paragraph: "Er stieg in den Zug ein.",
+        selection: { start: 3, end: 8 },
+      });
+      sent++;
+    }
+    return r.fulfill({
+      json: {
+        allowance: {
+          code: "ok",
+          remaining: 30 - sent,
+          resetAt: Math.floor(Date.now() / 1000) + 3600,
+        },
+        answer: train,
+      },
+    });
+  });
+  await page.goto("/");
+  await enter(page);
+  await word(page);
+  await expect(page.getByText(/30 of 30/)).toBeVisible();
+  expect(sent).toBe(0);
+  await page.getByText("Send for one lookup").tap();
+  await expect(page.getByText("einsteigen")).toBeVisible();
+  await close(page);
+  await paragraph(page);
+  await page.getByRole("tab", { name: "Translation" }).tap();
+  await expect(page.getByText(train.translation)).toBeVisible();
+  await expect(page.getByText(/29 of 30/)).toBeVisible();
+  expect(sent).toBe(1);
+});

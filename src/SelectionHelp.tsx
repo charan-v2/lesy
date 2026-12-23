@@ -185,6 +185,10 @@ function Help({
         <Result answer={answer} word={word} tab={tab} />
       ) : busy || quota?.code === "busy" ? (
         <div role="status">Preparing reading help…</div>
+      ) : quota?.code === "network" ? (
+        <aside role="alert">
+          This network has reached its hourly limit. Try again next hour.
+        </aside>
       ) : quota?.code === "shared" ? (
         <aside role="alert">
           The shared reading budget is used up. You can still read and use saved

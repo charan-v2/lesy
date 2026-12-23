@@ -60,14 +60,76 @@ try {
         cost,
       ])
     ).rows[0].r;
+  await admin.query(
+    "create role anon; create role authenticated; create role service_role",
+  );
   const first = workers[0];
+  await admin.query(await readFile("server/guest.sql", "utf8"));
+  const net = "a".repeat(64);
+  const guest = async (c, hash, action, id = null) =>
+    (
+      await c.query("select lesy_meter.guest($1,$2,$3,$4) as g", [
+        hash,
+        net,
+        action,
+        id,
+      ])
+    ).rows[0].g;
+  assert.equal(
+    (await first.query("select length(lesy_meter.network_key()) as n")).rows[0]
+      .n,
+    72,
+  );
+  const hashes = Array.from({ length: 20 }, (_, i) =>
+    i.toString(16).padStart(64, "0"),
+  );
+  const guests = [];
+  for (const h of hashes) guests.push((await guest(first, h, "issue")).actor);
+  assert.equal((await guest(first, "e".repeat(64), "issue")).limited, true);
+  assert.equal((await guest(first, "e".repeat(64), "check")).actor, null);
+  const firstId = crypto.randomUUID();
+  const raceGuest = await Promise.all(
+    workers.map((c) => guest(c, hashes[0], "reserve", firstId)),
+  );
+  assert.equal(raceGuest.filter((r) => r.code === "ok").length, 1);
+  await call(first, guests[0], "success", firstId, 100);
+  for (let i = 1; i < 60; i++) {
+    const n = Math.floor(i / 30),
+      id = crypto.randomUUID();
+    assert.equal((await guest(first, hashes[n], "reserve", id)).code, "ok");
+    await call(first, guests[n], "success", id, 100);
+    if (i === 29)
+      assert.equal(
+        (await guest(first, hashes[0], "reserve", crypto.randomUUID())).code,
+        "personal",
+      );
+  }
+  assert.equal(
+    (await guest(first, hashes[2], "reserve", crypto.randomUUID())).code,
+    "network",
+  );
+  await admin.query(
+    "update lesy_meter.networks set expires=now()-interval '1 second'",
+  );
+  assert.equal(
+    (await guest(first, hashes[2], "reserve", firstId)).code,
+    "duplicate",
+  );
+  await admin.query(
+    "update lesy_meter.browsers set expires=now()-interval '1 second'",
+  );
+  assert.equal((await guest(first, hashes[0], "check")).actor, null);
+  // Clear only this disposable Unix-socket fixture before historical tests.
+  await admin.query(
+    "truncate lesy_meter.attempts;update lesy_meter.pool set micros=0",
+  );
+  console.log(
+    "AI-21 guest race, quota, network limits, expiry and replay passed",
+  );
   await assert.rejects(first.query("select * from lesy_meter.pool"));
   const ticket = "5a21a57b-7fd0-4263-a073-85a1d62a223a";
   const recovery = "c647fbec-a637-427b-9bb0-459ba4bbacea";
   const operator = crypto.randomUUID();
-  await admin.query(
-    "create role anon; create role authenticated; create role service_role",
-  );
   await admin.query(
     (await readFile("server/recovery.sql", "utf8")).replaceAll(
       "__OPERATOR_UUID__",
