@@ -44,6 +44,14 @@ const wireAnswer = {
   ...answer,
   terms: [{ ...answer.terms[0], parts: [1, 5] }],
 };
+const focus = {
+  lemma: "einsteigen",
+  german: "In einen Zug gehen",
+  english: "to board",
+  source: "stieg",
+  partner: "ein",
+};
+const wordReply = { ...wireAnswer, focus, terms: [] };
 const route = {
   model_id: "qwen/qwen3-30b-a3b-instruct-2507",
   provider_name: "Nebius",
@@ -82,7 +90,7 @@ function harness() {
     route: { ...route },
     body: "",
     code: "ok",
-    output: JSON.stringify(wireAnswer),
+    output: JSON.stringify(wordReply),
     fail: false,
     missingCost: false,
     recovery: false,
@@ -311,7 +319,7 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
   expect(body.tools).toBeUndefined();
   expect(JSON.parse(body.messages[1].content)).toEqual({
     paragraph,
-    selected: 1,
+    selected: { id: 1, form: "stieg" },
     words: expect.any(Array),
   });
   expect(provider.body).not.toContain(actor);
@@ -346,8 +354,8 @@ it("AI-6 · no automatic retries or daily debit on malformed, unsafe, or failed 
     { fail: true },
     { missingCost: true },
     { output: "bad" },
-    { output: JSON.stringify({ ...wireAnswer, translation: "<script>" }) },
-    { output: JSON.stringify({ ...wireAnswer, hint: "h".repeat(360) }) },
+    { output: JSON.stringify({ ...wordReply, translation: "<script>" }) },
+    { output: JSON.stringify({ ...wordReply, hint: "h".repeat(360) }) },
   ]) {
     const { provider, send, calls } = harness();
     Object.assign(provider, bad);
@@ -678,7 +686,7 @@ it("AI-3 · reject bad generated IDs while keeping the selected word valid", asy
     const { provider, send, calls } = harness();
     const term = answer.terms[0];
     provider.output = JSON.stringify({
-      ...answer,
+      ...wordReply,
       terms: [{ ...term, parts: [1, id] }],
     });
     expect((await send()).status).toBe(502);
@@ -741,7 +749,7 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
 
 it("AI-12 · never accept truncation or expose provider details", async () => {
   const { generate } = await import("../server/provider.ts");
-  const message = { role: "assistant", content: JSON.stringify(wireAnswer) };
+  const message = { role: "assistant", content: JSON.stringify(wordReply) };
   const usage = { cost: 0.0001, prompt_tokens: 200, completion_tokens: 300 };
   const choice = { finish_reason: "stop", message };
   for (const change of [
@@ -827,7 +835,7 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
   expect(body.reasoning).toBeUndefined();
   expect(JSON.parse(body.messages[1].content)).toMatchObject({
     paragraph: q.paragraph,
-    selected: 1,
+    selected: { id: 1, form: "stieg" },
   });
   provider.code = "duplicate";
   expect((await send(invoke(), cfg)).status).toBe(409);
@@ -837,7 +845,7 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
 it("AI-15 · preserve literal forms from IDs and classify semantic failures without text", async () => {
   const { generate } = await import("../server/provider.ts");
   const run = (parts: number[], hint = answer.hint) =>
-    generate(q, "fixture", async () =>
+    generate({ ...q, selection: null }, "fixture", async () =>
       Response.json({
         model: route.model_id,
         provider: "Nebius",
@@ -862,7 +870,6 @@ it("AI-15 · preserve literal forms from IDs and classify semantic failures with
   for (const [parts, stage] of [
     [[1, 6], "answer-id-range"],
 
-    [[5], "answer-selection"],
     [[], "answer-parts"],
   ] as [number[], string][]) {
     await expect(run(parts)).rejects.toMatchObject({
@@ -886,7 +893,7 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
     LESY_SMOKE_OPERATOR: "enroll",
     LESY_QA_OPERATOR_UUID: actor,
   };
-  const qa = { "x-lesy-qa": "quality-v2" };
+  const qa = { "x-lesy-qa": "quality-v3" };
   provider.recovery = true;
   provider.credit.usage = 0.002607;
   provider.credit.limit_remaining = 1.997393;
@@ -920,7 +927,7 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
     allowance: { remaining: 29 },
   });
   expect(calls.slice(-3)).toEqual(["reserve", "dispatch", "success"]);
-  expect(new TextEncoder().encode(provider.body).length).toBeLessThan(4096);
+  expect(new TextEncoder().encode(provider.body).length).toBeLessThan(6144);
   const body = JSON.parse(provider.body);
   const prompt = body.messages[0].content;
   expect(prompt).toContain("Präteritum");
@@ -942,7 +949,7 @@ it("AI-17 · preserve a selected separable verb despite duplicate IDs and overla
     [verb, noun, particle, repeated],
   ]) {
     const { send, provider, calls } = harness();
-    provider.output = JSON.stringify({ ...wireAnswer, terms });
+    provider.output = JSON.stringify({ ...wordReply, terms });
     const response = await send();
     expect(response.status).toBe(200);
     expect((await response.json()).answer.terms).toEqual([
@@ -958,7 +965,50 @@ it("AI-17 · preserve a selected separable verb despite duplicate IDs and overla
     { ...particle, parts: [5, 6] },
   ]) {
     const { send, provider } = harness();
-    provider.output = JSON.stringify({ ...wireAnswer, terms: [verb, extra] });
+    provider.output = JSON.stringify({ ...wordReply, terms: [verb, extra] });
     expect((await send()).status).toBe(502);
   }
+});
+
+it("AI-19 · bind the exact selection independently of vocabulary and reject guesses", async () => {
+  const repeated = {
+    paragraph: "Er stieg und stieg.",
+    selection: { start: 13, end: 18 },
+  };
+  const { provider, send } = harness();
+  provider.output = JSON.stringify({
+    ...wordReply,
+    focus: { ...focus, lemma: "steigen", partner: "" },
+  });
+  const result = await send(post(repeated));
+  expect((await result.json()).answer.terms[0].parts).toEqual([
+    { id: 3, form: "stieg" },
+  ]);
+  const body = JSON.parse(provider.body);
+  expect(body.response_format.json_schema.schema.required).toContain("focus");
+  expect(JSON.parse(body.messages[1].content).selected).toEqual({
+    id: 3,
+    form: "stieg",
+  });
+  for (const bad of [
+    undefined,
+    { ...focus, source: "Zug" },
+    { ...focus, partner: "missing" },
+  ]) {
+    provider.output = JSON.stringify({
+      ...wordReply,
+      focus: bad,
+      terms: wireAnswer.terms,
+    });
+    expect((await send()).status).toBe(502);
+  }
+  provider.output = JSON.stringify(wordReply);
+  expect(
+    (await send(post({ ...q, paragraph: "Er stieg in ein Auto ein." }))).status,
+  ).toBe(502);
+  provider.output = JSON.stringify(wireAnswer);
+  expect((await send(post({ ...q, selection: null }))).status).toBe(200);
+  expect(
+    JSON.parse(provider.body).response_format.json_schema.schema.required,
+  ).not.toContain("focus");
 });

@@ -32,7 +32,7 @@ function ledger(db: Database, actor: string, qa = false) {
   ) => {
     const r = await db.query(
       qa
-        ? "select lesy_meter.quality_v2($1,$2,$3,$4) as result"
+        ? "select lesy_meter.quality_v3($1,$2,$3,$4) as result"
         : "select lesy_meter.lookup($1,$2,$3,$4) as result",
       [actor, event, id, cost === null ? null : String(cost)],
     );
@@ -193,7 +193,7 @@ export async function serve(
         },
       );
     }
-    const qa = req.headers.get("x-lesy-qa") === "quality-v2";
+    const qa = req.headers.get("x-lesy-qa") === "quality-v3";
     const qaId = qaOwner(env);
     if (qa && (!qaId || !z.uuid().safeParse(qaId).success)) return fail(403);
     const emailReady = env.LESY_EMAIL_OTP === "verified";

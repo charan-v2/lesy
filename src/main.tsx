@@ -614,7 +614,7 @@ function Reader({
 }
 const root = createRoot(document.getElementById("root")!);
 const params = new URLSearchParams(location.search);
-if (params.get("operator") === "quality-v2") {
+if (params.get("operator") === "quality-v3") {
   void Promise.all([configure(true), import("./Qa")]).then(([, { Qa }]) =>
     root.render(<Qa />),
   );

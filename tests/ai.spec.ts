@@ -72,7 +72,7 @@ async function setup(page: Page, qa = false) {
   });
   await page.route("**/api/help", async (route) => {
     const req = route.request();
-    if (qa) expect(req.headers()["x-lesy-qa"]).toBe("quality-v2");
+    if (qa) expect(req.headers()["x-lesy-qa"]).toBe("quality-v3");
     if (req.method() === "GET")
       return route.fulfill({
         json: {
@@ -108,7 +108,7 @@ async function setup(page: Page, qa = false) {
       },
     });
   });
-  await page.goto(qa ? "/?operator=quality-v2" : "/");
+  await page.goto(qa ? "/?operator=quality-v3" : "/");
   if (!qa) await expect(page.getByLabel("User", { exact: true })).toBeEnabled();
   return {
     calls,
