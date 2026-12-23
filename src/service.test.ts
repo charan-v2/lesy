@@ -17,7 +17,7 @@ const env = {
   OPENROUTER_API_KEY: "test-only",
   LESY_DATABASE_URL: "test-only",
   LESY_EMAIL_OTP: "verified",
-  LESY_ROUTE_APPROVAL: "nebius-fp8-zdr-only-no-logging-v1",
+  LESY_ROUTE_APPROVAL: "deepinfra-fp8-zdr-only-no-logging-v1",
 };
 const actor = crypto.randomUUID();
 const q = {
@@ -53,13 +53,13 @@ const focus = {
 };
 const wordReply = { ...wireAnswer, focus, terms: [] };
 const route = {
-  model_id: "qwen/qwen3-30b-a3b-instruct-2507",
-  provider_name: "Nebius",
-  tag: "nebius/fp8",
+  model_id: "qwen/qwen3-235b-a22b-2507",
+  provider_name: "DeepInfra",
+  tag: "deepinfra/fp8",
   context_length: 262144,
   status: 0,
   safety_retention: false,
-  pricing: { prompt: "0.0000001", completion: "0.0000003" },
+  pricing: { prompt: "0.00000009", completion: "0.00000055" },
   supported_parameters: ["structured_outputs", "max_tokens", "response_format"],
 };
 const credit = {
@@ -113,7 +113,7 @@ function harness() {
         if (provider.fail) throw Error("upstream details");
         return Response.json({
           model: route.model_id,
-          provider: "Nebius",
+          provider: "DeepInfra",
           usage: {
             cost: provider.missingCost ? undefined : 0.001,
             prompt_tokens: 600,
@@ -231,7 +231,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     keyUsageMicros: 0,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
-    alternatives: ["qwen/qwen3-30b-a3b-instruct-2507@nebius/fp8"],
+    alternatives: ["qwen/qwen3-235b-a22b-2507@deepinfra/fp8"],
     sampleReady: true,
     listed: true,
     safetyAffirmed: false,
@@ -301,12 +301,12 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
     model: route.model_id,
     max_tokens: 1600,
     provider: {
-      only: ["nebius/fp8"],
+      only: ["deepinfra/fp8"],
       allow_fallbacks: false,
       zdr: true,
       require_parameters: true,
       data_collection: "deny",
-      max_price: { prompt: 0.1, completion: 0.3, request: 0 },
+      max_price: { prompt: 0.09, completion: 0.55, request: 0 },
     },
     response_format: {
       type: "json_schema",
@@ -388,7 +388,7 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
         origin,
         authorization: "Bearer fixture",
         "x-lesy-action": "operator-sample",
-        "x-lesy-consent": "one-original-sample-nebius-zdr",
+        "x-lesy-consent": "one-original-sample-deepinfra-zdr",
       },
       body,
     });
@@ -447,7 +447,7 @@ it("AI-9 · operator enrollment cannot enable reader OTP or spend", async () => 
             "x-lesy-action": "operator-sample",
             origin,
             authorization: "Bearer fixture",
-            "x-lesy-consent": "one-original-sample-nebius-zdr",
+            "x-lesy-consent": "one-original-sample-deepinfra-zdr",
           },
         }),
         config,
@@ -532,7 +532,7 @@ it("AI-10 · verified password AMR is confined to one confirmed test account and
           origin,
           authorization: "Bearer fixture",
           "x-lesy-action": "operator-sample",
-          "x-lesy-consent": "one-original-sample-nebius-zdr",
+          "x-lesy-consent": "one-original-sample-deepinfra-zdr",
         },
       });
     const run = vi.fn(async () => new Response(null, { status: 204 }));
@@ -588,7 +588,7 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
   const { generate } = await import("../server/provider.ts");
   const envelope = {
     model: route.model_id,
-    provider: "Nebius",
+    provider: "DeepInfra",
     usage: { cost: 0.001, prompt_tokens: 50, completion_tokens: 20 },
     choices: [
       {
@@ -639,13 +639,13 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
   }
 });
 
-it("AI-3 · Nebius accepts only the supported schema subset on the wire", async () => {
+it("AI-3 · DeepInfra accepts only the supported schema subset on the wire", async () => {
   const { provider, send } = harness();
   expect((await send()).ok).toBe(true);
   const body = JSON.parse(provider.body);
   expect(body.provider).toMatchObject({
-    only: ["nebius/fp8"],
-    order: ["nebius/fp8"],
+    only: ["deepinfra/fp8"],
+    order: ["deepinfra/fp8"],
     allow_fallbacks: false,
     require_parameters: true,
     zdr: true,
@@ -705,7 +705,7 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
   };
   const invoke = (
     action = "operator-schema-recovery",
-    consent = "one-schema-recovery-nebius-zdr",
+    consent = "one-schema-recovery-deepinfra-zdr",
   ) =>
     new Request(origin + "/api/help", {
       method: "POST",
@@ -724,10 +724,10 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
     await send(invoke(), { ...cfg, LESY_EMAIL_OTP: "verified" }),
     await send(invoke(), { ...cfg, VERCEL_ENV: "production" }),
     await send(
-      invoke("operator-sample", "one-original-sample-nebius-zdr"),
+      invoke("operator-sample", "one-original-sample-deepinfra-zdr"),
       cfg,
     ),
-    await send(invoke(undefined, "one-original-sample-nebius-zdr"), cfg),
+    await send(invoke(undefined, "one-original-sample-deepinfra-zdr"), cfg),
   ])
     expect(r.ok).toBe(false);
   provider.credit.usage = 0.01;
@@ -764,7 +764,7 @@ it("AI-12 · never accept truncation or expose provider details", async () => {
     const transport = vi.fn(async () =>
       Response.json({
         model: route.model_id,
-        provider: "Nebius",
+        provider: "DeepInfra",
         choices: [choice],
         usage,
         ...change,
@@ -785,7 +785,7 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
     LESY_SMOKE_OPERATOR: "enroll",
     LESY_MODEL_OPERATOR_UUID: actor,
   };
-  const invoke = (body?: string, consent = "one-model-nebius-zdr") =>
+  const invoke = (body?: string, consent = "one-model-deepinfra-zdr") =>
     new Request(origin + "/api/help", {
       method: "POST",
       headers: {
@@ -810,7 +810,7 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
   }
   expect((await send(invoke("text"), cfg)).status).toBe(403);
   expect(
-    (await send(invoke(undefined, "one-schema-recovery-nebius-zdr"), cfg))
+    (await send(invoke(undefined, "one-schema-recovery-deepinfra-zdr"), cfg))
       .status,
   ).toBe(403);
   expect((await send(invoke(), cfg, crypto.randomUUID())).status).toBe(403);
@@ -848,7 +848,7 @@ it("AI-15 · preserve literal forms from IDs and classify semantic failures with
     generate({ ...q, selection: null }, "fixture", async () =>
       Response.json({
         model: route.model_id,
-        provider: "Nebius",
+        provider: "DeepInfra",
         usage: { cost: 0.000153, prompt_tokens: 192, completion_tokens: 446 },
         choices: [
           {
@@ -893,7 +893,7 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
     LESY_SMOKE_OPERATOR: "enroll",
     LESY_QA_OPERATOR_UUID: actor,
   };
-  const qa = { "x-lesy-qa": "quality-v3" };
+  const qa = { "x-lesy-qa": "quality-v4" };
   provider.recovery = true;
   provider.credit.usage = 0.002607;
   provider.credit.limit_remaining = 1.997393;
@@ -1011,4 +1011,44 @@ it("AI-19 · bind the exact selection independently of vocabulary and reject gue
   expect(
     JSON.parse(provider.body).response_format.json_schema.schema.required,
   ).not.toContain("focus");
+});
+it("AI-20 · keep the word gloss independent of a complete sentence across the wire and cache", async () => {
+  const { send, provider } = harness();
+  const response = {
+    ...wordReply,
+    focus: { ...focus, english: "to get on" },
+    translation: "He got on the train.",
+  };
+  provider.output = JSON.stringify(response);
+  const { answer: received } = await (await send()).json();
+  const restored = validate(
+    { ...q, selection: null },
+    JSON.parse(JSON.stringify(received)),
+  );
+  expect(restored.terms[0].english).toBe("to get on");
+  expect(restored.translation).toBe("He got on the train.");
+  for (const translation of ["to get on", " To  GET ON. "]) {
+    provider.output = JSON.stringify({ ...response, translation });
+    expect((await send()).status).toBe(502);
+    expect(() =>
+      validate({ ...q, selection: null }, { ...received, translation }),
+    ).toThrow();
+  }
+  const greeting = { paragraph: "Guten Morgen!", selection: null };
+  expect(
+    validate(greeting, {
+      ...answer,
+      translation: "Good morning!",
+      terms: [
+        {
+          ...answer.terms[0],
+          english: "good morning",
+          parts: [
+            { id: 0, form: "Guten" },
+            { id: 1, form: "Morgen" },
+          ],
+        },
+      ],
+    }).translation,
+  ).toBe("Good morning!");
 });

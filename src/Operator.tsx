@@ -128,10 +128,10 @@ export function Operator({
               ? "operator-schema-recovery"
               : "operator-sample",
           "x-lesy-consent": final
-            ? "one-model-nebius-zdr"
+            ? "one-model-deepinfra-zdr"
             : recovery
-              ? "one-schema-recovery-nebius-zdr"
-              : "one-original-sample-nebius-zdr",
+              ? "one-schema-recovery-deepinfra-zdr"
+              : "one-original-sample-deepinfra-zdr",
         },
       });
       if (!result.ok) {
@@ -195,8 +195,8 @@ export function Operator({
         <>
           <p>
             Send “Er stieg in den Zug ein.” and the selection “stieg” to Qwen3
-            30B on Nebius via OpenRouter once, with zero data retention. This
-            uses the shared $2 budget.
+            235B on DeepInfra via OpenRouter once, with zero data retention.
+            This uses the shared $2 budget.
           </p>
           <button style={{ padding: 14 }} onClick={() => void run()}>
             {final

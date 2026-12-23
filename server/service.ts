@@ -32,7 +32,7 @@ function ledger(db: Database, actor: string, qa = false) {
   ) => {
     const r = await db.query(
       qa
-        ? "select lesy_meter.quality_v3($1,$2,$3,$4) as result"
+        ? "select lesy_meter.quality_v4($1,$2,$3,$4) as result"
         : "select lesy_meter.lookup($1,$2,$3,$4) as result",
       [actor, event, id, cost === null ? null : String(cost)],
     );
@@ -106,10 +106,10 @@ export async function serve(
         req.headers.get("origin") !== url.origin ||
         req.headers.get("x-lesy-consent") !==
           (final
-            ? "one-model-nebius-zdr"
+            ? "one-model-deepinfra-zdr"
             : recovery
-              ? "one-schema-recovery-nebius-zdr"
-              : "one-original-sample-nebius-zdr")
+              ? "one-schema-recovery-deepinfra-zdr"
+              : "one-original-sample-deepinfra-zdr")
       )
         return fail(403);
       // Some runtimes expose a zero-byte POST as an empty stream.
@@ -193,12 +193,12 @@ export async function serve(
         },
       );
     }
-    const qa = req.headers.get("x-lesy-qa") === "quality-v3";
+    const qa = req.headers.get("x-lesy-qa") === "quality-v4";
     const qaId = qaOwner(env);
     if (qa && (!qaId || !z.uuid().safeParse(qaId).success)) return fail(403);
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
-      env.LESY_ROUTE_APPROVAL === "nebius-fp8-zdr-only-no-logging-v1";
+      env.LESY_ROUTE_APPROVAL === "deepinfra-fp8-zdr-only-no-logging-v1";
     if (url.search || (!qa && !emailReady)) return fail(503);
     if (req.method === "GET")
       return json({ authUrl, publicKey, ...(qa ? { password: true } : {}) });

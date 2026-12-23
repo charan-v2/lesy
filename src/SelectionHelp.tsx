@@ -208,8 +208,8 @@ function Help({
             {whole
               ? "Send this paragraph"
               : "Send this paragraph and the selected word"}{" "}
-            to OpenRouter and Nebius for one lookup. The rest of the book stays
-            on this device.
+            to OpenRouter and DeepInfra for one lookup. The rest of the book
+            stays on this device.
           </div>
           <button className="primary" onClick={send}>
             {problem ? "Retry lookup" : "Send for one lookup"}

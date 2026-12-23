@@ -48,10 +48,17 @@ export const allowance = z.object({
   code: z.enum(["ok", "personal", "shared", "busy", "duplicate"]),
 });
 export type Allowance = z.infer<typeof allowance>;
-export const consent = "openrouter-nebius-fp8-paragraph-v2";
+export const consent = "openrouter-deepinfra-fp8-paragraph-v2";
 export class InvalidAnswer extends Error {
   readonly code:
-    "text" | "terms" | "parts" | "duplicate" | "form" | "selection" | "hints";
+    | "text"
+    | "terms"
+    | "parts"
+    | "duplicate"
+    | "form"
+    | "selection"
+    | "hints"
+    | "translation-gloss";
   constructor(code: InvalidAnswer["code"]) {
     super("Invalid answer");
     this.code = code;
@@ -86,6 +93,25 @@ export function validate(q: Query, raw: unknown) {
   if (selected !== null && !seen.has(selected))
     throw new InvalidAnswer("selection");
   check(result.translation, 3000);
+  // Compare complete fields only. A short greeting or a whole idiom can
+  // legitimately translate to its gloss.
+  const normalized = (value: string) =>
+    value
+      .normalize("NFKC")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[.!?]+$/u, "")
+      .trim();
+  if (
+    list.length >= 4 &&
+    result.terms.some(
+      (term) =>
+        list.length - term.parts.length >= 2 &&
+        normalized(result.translation) === normalized(term.english),
+    )
+  )
+    throw new InvalidAnswer("translation-gloss");
   check(result.hint, 350);
   check(result.strongerHint, 350);
   if (

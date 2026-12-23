@@ -271,6 +271,16 @@ try {
     ).rows[0].q;
   assert.equal((await quality(first)).code, "shared");
   await admin.query(await readFile("server/quality-v3.sql", "utf8"));
+  await admin.query(await readFile("server/quality-v4.sql", "utf8"));
+  const lastCheck = async (event = "reserve", cost = null) =>
+    (
+      await first.query("select lesy_meter.quality_v4($1,$2,$3,$4) as q", [
+        qaUser,
+        event,
+        crypto.randomUUID(),
+        cost,
+      ])
+    ).rows[0].q;
   const revised = async (event = "reserve", cost = null) =>
     (
       await first.query("select lesy_meter.quality_v3($1,$2,$3,$4) as q", [
@@ -296,11 +306,23 @@ try {
   assert.equal((await revised()).code, "ok");
   assert.equal((await revised()).code, "shared");
   await revised("failed");
+  assert.equal((await lastCheck()).code, "shared");
   assert.equal((await revised()).code, "shared");
   await first.query("rollback to revised");
   assert.equal((await revised()).code, "ok");
   assert.equal((await revised("success", 123)).remaining, 28);
   assert.equal((await revised()).code, "shared");
+  assert.equal((await lastCheck("status")).remaining, 28);
+  await first.query("savepoint fifthcheck");
+  assert.equal((await lastCheck()).code, "ok");
+  assert.equal((await lastCheck()).code, "shared");
+  await lastCheck("failed");
+  assert.equal((await lastCheck()).code, "shared");
+  await first.query("rollback to fifthcheck");
+  assert.equal((await lastCheck()).code, "ok");
+  assert.equal((await lastCheck("success", 250)).remaining, 27);
+  assert.equal((await lastCheck()).code, "shared");
+  console.log("AI-20 passed: only fifth ticket after v3 success, no replay");
   await first.query("rollback to consent");
   assert.equal((await quality(first)).code, "ok");
   assert.equal((await quality(first)).code, "shared");

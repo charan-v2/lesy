@@ -48,7 +48,7 @@ export async function helpRequest(
   return fetch("/api/help", {
     method: "POST",
     headers: {
-      ...(qaSession ? { "x-lesy-qa": "quality-v3" } : {}),
+      ...(qaSession ? { "x-lesy-qa": "quality-v4" } : {}),
       authorization: "Bearer " + session.access_token,
       "content-type": "application/json",
       ...headers,
@@ -92,7 +92,7 @@ export async function configure(qa = false) {
   qaSession = qa;
   try {
     const response = await fetch("/api/help", {
-      headers: qa ? { "x-lesy-qa": "quality-v3" } : {},
+      headers: qa ? { "x-lesy-qa": "quality-v4" } : {},
       cache: "no-store",
       redirect: "error",
     });
