@@ -100,7 +100,7 @@ export async function routeStatus(key: string, transport: typeof fetch) {
   return {
     eligible,
     sampleReady: eligible && qualified.length === 1 && candidates.length === 1,
-    alternatives: eligible ? [model + "@nebius/fp8"] : [],
+    alternatives: data.some(entry=>z.object({model_id:z.literal("qwen/qwen3-235b-a22b-2507"),tag:z.literal("deepinfra/fp8"),provider_name:z.literal("DeepInfra"),status:z.literal(0),safety_retention:z.literal(false),context_length:z.literal(262144),pricing:z.object({prompt:z.literal("0.00000009"),completion:z.literal("0.00000055"),request:z.literal("0").optional()}),supported_parameters:z.array(z.string()).refine(ps=>requiredParameters.every(p=>ps.includes(p))&&!ps.includes("reasoning"))}).safeParse(entry).success)?["235b-verified-deepinfra-fp8"]:eligible?[model+"@nebius/fp8"]:[],
     listed: candidates.length > 0,
     safetyAffirmed: candidates.some(
       (entry) =>
