@@ -23,7 +23,7 @@ const train = {
   strongerHint: "Die Vorsilbe steht am Ende.",
   translation: "He got on the train.",
 };
-async function setup(page: Page, qa = false) {
+async function setup(page: Page, qa = false, empty = false) {
   const calls: unknown[] = [];
   let remaining = qa ? 28 : 30,
     shared = false,
@@ -109,7 +109,9 @@ async function setup(page: Page, qa = false) {
         answer:
           q.selection?.start === 0
             ? { ...train, terms: [term(0, "Er")] }
-            : train,
+            : empty
+              ? { ...train, terms: [] }
+              : train,
         allowance: allowance(),
       },
     });
@@ -409,5 +411,23 @@ test("AI-23 · upstream congestion keeps allowance without automatic retry", asy
   await expect(dialog).toContainText("The AI service is busy");
   await expect(dialog).toContainText("30 of 30");
   await expect(dialog.getByText("Retry lookup")).toHaveCount(0);
+  expect(qa.calls).toHaveLength(1);
+});
+
+test("AI-27 · empty vocabulary retains cached paragraph tabs", async ({
+  page,
+}) => {
+  const qa = await setup(page, false, true);
+  await enter(page);
+  await paragraph(page);
+  await login(page);
+  await page.getByText("Send for one lookup").tap();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("No vocabulary matches");
+  await dialog.getByRole("tab", { name: "Hints" }).tap();
+  await expect(dialog).toContainText(train.hint);
+  await dialog.getByRole("tab", { name: "Translation" }).tap();
+  await expect(dialog).toContainText(train.translation);
+  await expect(dialog).toContainText("29 of 30");
   expect(qa.calls).toHaveLength(1);
 });

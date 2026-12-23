@@ -77,8 +77,7 @@ export function validate(q: Query, raw: unknown) {
     list = tokens(q),
     result = format.parse(raw);
   const seen = new Set<number>();
-  if (!result.terms.length || result.terms.length > 6)
-    throw new InvalidAnswer("terms");
+  if (result.terms.length > 6) throw new InvalidAnswer("terms");
   for (const t of result.terms) {
     check(t.lemma, 100);
     check(t.german, 300);

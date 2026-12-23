@@ -351,47 +351,51 @@ export async function generate(
     stage = "answer-json";
     const value = JSON.parse(choices[0].message.content);
     stage = "answer-schema";
+    // Keep strict wire instructions, but parse optional vocabulary independently.
+    // Never substitute a model-provided token ID for the verified focus.
+    const { terms: extras, ...core } = z
+      .object({ terms: z.array(z.unknown()).optional().default([]) })
+      .passthrough()
+      .parse(value);
+    const baseReply = { ...core, terms: [] };
     const structured =
-      selected === null ? wire.parse(value) : bindWord(value, selected, words);
-    if (structured.terms.length > 6)
-      throw new GenerationFailure("answer-terms");
-    const candidates = structured.terms.map((t) => {
-      if (t.parts.length > 6) throw new GenerationFailure("answer-parts");
-      return {
+      selected === null
+        ? wire.parse(baseReply)
+        : bindWord(baseReply, selected, words);
+    stage = "answer-validation";
+    const terms: z.infer<typeof format>["terms"] = structured.terms.map(
+      (t) => ({
+        ...t,
+        parts: t.parts
+          .sort((a, b) => a - b)
+          .map((id) => ({ id, form: words[id].segment })),
+      }),
+    );
+    validate(q, { ...structured, terms });
+    const used = new Set(terms.flatMap((t) => t.parts.map((p) => p.id)));
+    for (const extra of extras) {
+      if (terms.length === 6) break;
+      const parsedTerm = wire.shape.terms.element.safeParse(extra);
+      if (!parsedTerm.success) continue;
+      const t = parsedTerm.data;
+      if (
+        !t.parts.length ||
+        t.parts.length > 6 ||
+        t.parts.some((id) => !words[id] || used.has(id))
+      )
+        continue;
+      const term = {
         ...t,
         parts: [...new Set(t.parts)]
           .sort((a, b) => a - b)
-          .map((id) => {
-            const word = words[id];
-            if (!word) throw new GenerationFailure("answer-id-range");
-            return { id, form: word.segment };
-          }),
+          .map((id) => ({ id, form: words[id].segment })),
       };
-    });
-    stage = "answer-validation";
-    // Validate even the entries we may drop. Never splice two meanings together.
-    for (const term of candidates)
-      validate({ ...q, selection: null }, { ...structured, terms: [term] });
-    const selectedTerms = candidates.filter((t) =>
-      t.parts.some((p) => p.id === selected),
-    );
-    const primary = selectedTerms[0];
-    if (
-      primary &&
-      selectedTerms.some(
-        (t) =>
-          t.parts.some(
-            (p) => !primary.parts.some((other) => other.id === p.id),
-          ) ||
-          (t.parts.length === primary.parts.length &&
-            t.lemma !== primary.lemma),
-      )
-    )
-      throw new GenerationFailure("answer-ambiguous-selection");
-    const used = new Set<number>();
-    const terms = [];
-    for (const term of primary ? [primary, ...candidates] : candidates) {
-      if (term.parts.some((p) => used.has(p.id))) continue;
+      try {
+        validate({ ...q, selection: null }, { ...structured, terms: [term] });
+      } catch (error) {
+        if (error instanceof InvalidAnswer) continue;
+        throw error;
+      }
       terms.push(term);
       for (const part of term.parts) used.add(part.id);
     }

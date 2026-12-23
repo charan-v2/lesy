@@ -716,9 +716,8 @@ it("AI-3 · reject bad generated IDs while keeping the selected word valid", asy
       ...wordReply,
       terms: [{ ...term, parts: [1, id] }],
     });
-    expect((await send()).status).toBe(502);
-    expect(calls.at(-1)).toBe("failed");
-    expect(calls).not.toContain("success");
+    expect((await (await send()).json()).answer).toEqual(answer);
+    expect(calls.at(-1)).toBe("success");
   }
 });
 
@@ -894,16 +893,8 @@ it("AI-15 · preserve literal forms from IDs and classify semantic failures with
     );
   expect((await run([1, 5])).answer).toEqual(answer);
   expect((await run([1, 5, 1])).answer).toEqual(answer);
-  for (const [parts, stage] of [
-    [[1, 6], "answer-id-range"],
-
-    [[], "answer-parts"],
-  ] as [number[], string][]) {
-    await expect(run(parts)).rejects.toMatchObject({
-      stage,
-      message: "Generation failed",
-    });
-  }
+  for (const parts of [[1, 6], []])
+    expect((await run(parts)).answer).toEqual({ ...answer, terms: [] });
   await expect(run([1, 5], answer.strongerHint)).rejects.toMatchObject({
     stage: "answer-hints",
   });
@@ -993,7 +984,7 @@ it("AI-17 · preserve a selected separable verb despite duplicate IDs and overla
   ]) {
     const { send, provider } = harness();
     provider.output = JSON.stringify({ ...wordReply, terms: [verb, extra] });
-    expect((await send()).status).toBe(502);
+    expect((await (await send()).json()).answer).toEqual(answer);
   }
 });
 
@@ -1231,5 +1222,63 @@ it("AI-22 AI-26 · joined participle stays on its exact occurrence even with a l
     }
   } finally {
     warn.mockRestore();
+  }
+});
+
+it("AI-27 · malformed optional parts never erase valid imported word or paragraph help", async () => {
+  const { provider, send } = harness();
+  const paragraph =
+    "Am Morgen öffnete Lina das Fenster. Sie sah, dass der Regen aufgehört hatte, und machte sich auf den Weg zur Arbeit.";
+  const start = paragraph.indexOf("aufgehört");
+  const valid = {
+    lemma: "der Regen",
+    german: "Wasser aus den Wolken",
+    english: "rain",
+    parts: [10],
+  };
+  const core = {
+    translation:
+      "In the morning Lina opened the window. She saw that the rain had stopped and set off for work.",
+    hint: "Achte auf das Wetter.",
+    strongerHint: "Es regnet jetzt nicht mehr.",
+  };
+  for (const parts of [
+    [],
+    [0, 1, 2, 3, 4, 5, 6],
+    null,
+    ["3"],
+    [2, 999],
+    [-1],
+    undefined,
+  ]) {
+    for (const selection of [null, { start, end: start + 9 }]) {
+      provider.output = JSON.stringify({
+        ...core,
+        ...(selection
+          ? {
+              focus: {
+                lemma: "aufhören",
+                source: "aufgehört",
+                partner: "",
+                german: "zu Ende sein",
+                english: "to stop",
+              },
+            }
+          : {}),
+        terms: [
+          { ...valid, parts },
+          { ...valid, parts: [4], english: "<unsafe>" },
+          valid,
+        ],
+      });
+      const res = await send(post({ paragraph, selection }));
+      expect(res.status).toBe(200);
+      const result = (await res.json()).answer;
+      expect(result).toMatchObject(core);
+      expect(result.terms.map((t: typeof valid) => t.lemma)).toEqual(
+        selection ? ["aufhören", "der Regen"] : ["der Regen"],
+      );
+      expect(result.terms.at(-1).parts).toEqual([{ id: 10, form: "Regen" }]);
+    }
   }
 });

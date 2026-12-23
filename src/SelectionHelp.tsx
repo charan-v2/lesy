@@ -47,6 +47,8 @@ function Result({
         <p>{answer.translation}</p>
       </div>
     );
+  if (word === null && !answer.terms.length)
+    return <p>No vocabulary matches. Hints and Translation are available.</p>;
   const terms = word === null ? answer.terms : [termAt(answer, word)!];
   return (
     <>
