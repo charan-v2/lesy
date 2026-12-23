@@ -505,6 +505,45 @@ try {
   console.log(
     "AI-6 passed: restricted role, failed and stale charges, replay, 8 concurrent sessions, daily and shared limits, 23/25 hour days",
   );
+  const audit = await readFile("server/settle-recovery.sql", "utf8");
+  await admin.query(`truncate lesy_meter.attempts cascade;
+    update lesy_meter.pool set micros=1980411;
+    insert into lesy_meter.attempts
+      select gen_random_uuid(),gen_random_uuid(),'2026-12-23',current_date,'failed',276735+(n=1)::int from generate_series(1,6) as t(n);
+    insert into lesy_meter.attempts values ('${recovery}',gen_random_uuid(),'2026-12-22 18:37:39.738617Z',current_date,'pending',320000)`);
+  await assert.rejects(admin.query(audit));
+  await admin.query(
+    "update lesy_meter.attempts set state='failed' where id=$1",
+    [recovery],
+  );
+  await assert.rejects(
+    admin.query(audit.replace("18:37:39.738617", "18:37:39.738616")),
+  );
+  await assert.rejects(first.query(audit));
+  await admin.query("update lesy_meter.pool set micros=1980410");
+  await assert.rejects(admin.query(audit));
+  await admin.query("update lesy_meter.pool set micros=1980411");
+
+  await admin.query(audit);
+  await assert.rejects(admin.query(audit));
+  await assert.rejects(first.query("select * from lesy_meter.adjustments"));
+  assert.equal(await spent(), 1662865);
+  assert.equal(
+    (
+      await admin.query("select micros from lesy_meter.attempts where id=$1", [
+        recovery,
+      ])
+    ).rows[0].micros,
+    320000,
+  );
+  assert.equal(
+    (await admin.query("select credited from lesy_meter.adjustments")).rows[0]
+      .credited,
+    317546,
+  );
+  console.log(
+    "AI-24 verified one credit, original unchanged, no runtime access or replay",
+  );
 } finally {
   await Promise.allSettled(clients.map((c) => c.end()));
   if (started) run("pg_ctl", "-m", "fast", "-w", "stop");

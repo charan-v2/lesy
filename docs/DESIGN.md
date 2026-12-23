@@ -105,3 +105,5 @@ AI-21 · Protected staging guests read, import and request help without login. O
 AI-22 · Given an imported sentence with a joined participle, when a lookup repeats its attached particle as a partner, bind only the selected token if the surface form and infinitive corroborate that prefix. Never attach a distant preposition in its place. Keep rejecting invented or ambiguous partners. On guest failure record only the bounded failure stage, never text, identifiers or credentials.
 
 AI-23 · Given an upstream 429, show service congestion, keep the daily allowance and block immediate resubmission in the sheet. Never automatically retry or log a provider body. Guest holds must cover the entire allowed route context and output at enforced ceiling prices, including overhead. Older holds survive migration and failures.
+
+AI-24 · When a failed reservation has independently verified settled charges, an operator-only adjustment can credit only the documented difference once. Preserve the original attempt, daily usage and all unrelated holds. Reject replay, mismatched evidence, pending work or inconsistent balances. No automated reconciliation or inference.
