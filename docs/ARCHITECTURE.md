@@ -60,3 +60,5 @@ The v2 ticket closed after a missing selection. The [quality-v3 check](../server
 After v3 settled, a copied English gloss reached Translation. The UI reads the separate translation field and the cache retains both. Test that boundary with distinct values. For sentences of at least four words, reject a matching gloss when at least two words lie outside that term. This narrow check cannot grade fluency.
 
 Only [ticket five](../server/quality-v4.sql) may run at `/?operator=quality-v4`. Staging verified [Qwen 235B](https://huggingface.co/Qwen/Qwen3-235B-A22B-Instruct-2507) on [DeepInfra FP8](https://openrouter.ai/api/v1/models/qwen/qwen3-235b-a22b-2507/endpoints) against the authenticated ZDR list before switching. Recheck privacy and price before dispatch. Confirm 28 remaining before, 27 after success. Stop either way, sign out and disable QA.
+
+**Campaign closed.** The operator procedures above are historical. All five QA tickets are consumed. Keep the staging operator in enrollment-only mode, all operator UUIDs empty and reader activation flags unset. See the [verified result and remaining release checks](GERMAN-EVAL.md#protected-staging-result--2026-12-23).
