@@ -6,7 +6,7 @@ import { fail, headers } from "./http.ts";
 const cookie = "__Host-lesy";
 export function guestMode(env: NodeJS.ProcessEnv) {
   return (
-    env.LESY_GUEST_BETA === "deepinfra-zdr-v1" &&
+    env.LESY_GUEST_BETA === "parasail-zdr-v1" &&
     env.LESY_SMOKE_OPERATOR === "enroll" &&
     !env.LESY_QA_OPERATOR_UUID &&
     !env.LESY_MODEL_OPERATOR_UUID &&

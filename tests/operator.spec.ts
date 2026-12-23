@@ -109,7 +109,7 @@ test("AI-11 · recovery needs distinct explicit consent and no client text", asy
         "operator-schema-recovery",
       );
       expect(r.request().headers()["x-lesy-consent"]).toBe(
-        "one-schema-recovery-deepinfra-zdr",
+        "one-schema-recovery-parasail-zdr",
       );
       expect(r.request().postData()).toBeNull();
       return r.fulfill({ status: 409 });
@@ -162,7 +162,7 @@ test("AI-14 · Qwen sample needs distinct explicit consent and no client text", 
       posts++;
       expect(r.request().headers()["x-lesy-action"]).toBe("operator-model");
       expect(r.request().headers()["x-lesy-consent"]).toBe(
-        "one-model-deepinfra-zdr",
+        "one-model-parasail-zdr",
       );
       expect(r.request().postData()).toBeNull();
       return r.fulfill({ status: 409 });
@@ -198,7 +198,7 @@ test("AI-14 · Qwen sample needs distinct explicit consent and no client text", 
   await page.getByText("Sign in for sample").click();
   await expect(page.getByText("Run one paid Qwen sample")).toBeVisible();
   await expect(
-    page.getByText(/Qwen3 235B on DeepInfra via OpenRouter/),
+    page.getByText(/Qwen3 235B on Parasail via OpenRouter/),
   ).toBeVisible();
   expect(
     await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),

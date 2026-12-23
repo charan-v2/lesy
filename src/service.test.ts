@@ -17,7 +17,7 @@ const env = {
   OPENROUTER_API_KEY: "test-only",
   LESY_DATABASE_URL: "test-only",
   LESY_EMAIL_OTP: "verified",
-  LESY_ROUTE_APPROVAL: "deepinfra-fp8-zdr-only-no-logging-v1",
+  LESY_ROUTE_APPROVAL: "parasail-fp8-zdr-only-no-logging-v1",
 };
 const actor = crypto.randomUUID();
 const q = {
@@ -54,12 +54,12 @@ const focus = {
 const wordReply = { ...wireAnswer, focus, terms: [] };
 const route = {
   model_id: "qwen/qwen3-235b-a22b-2507",
-  provider_name: "DeepInfra",
-  tag: "deepinfra/fp8",
+  provider_name: "Parasail",
+  tag: "parasail/fp8",
   context_length: 262144,
   status: 0,
   safety_retention: false,
-  pricing: { prompt: "0.00000009", completion: "0.00000055" },
+  pricing: { prompt: "0.00000014", completion: "0.0000008" },
   supported_parameters: ["structured_outputs", "max_tokens", "response_format"],
 };
 const credit = {
@@ -116,7 +116,7 @@ function harness() {
         if (provider.fail) throw Error("upstream details");
         return Response.json({
           model: route.model_id,
-          provider: "DeepInfra",
+          provider: "Parasail",
           usage: {
             cost: provider.missingCost ? undefined : 0.001,
             prompt_tokens: 600,
@@ -253,7 +253,7 @@ it("AI-7 · readiness is metadata only and never discloses the key", async () =>
     keyUsageMicros: 0,
     unusedTwoDollars: true,
     eligibleNoSafetyRetention: true,
-    alternatives: ["qwen/qwen3-235b-a22b-2507@deepinfra/fp8"],
+    alternatives: ["qwen/qwen3-235b-a22b-2507@parasail/fp8"],
     sampleReady: true,
     listed: true,
     safetyAffirmed: false,
@@ -287,6 +287,11 @@ it("AI-7 · reject recurring or used initial keys, Safety Retention and missing 
   }
   for (const change of [
     { tag: "azure" },
+    { tag: "deepinfra/fp8" },
+    { provider_name: "DeepInfra" },
+    { pricing: { prompt: "0.00000015", completion: "0.0000008" } },
+    { context_length: 262145 },
+    { status: 1 },
     { safety_retention: true },
     { safety_retention: undefined },
     { supported_parameters: [] },
@@ -323,12 +328,12 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
     model: route.model_id,
     max_tokens: 1600,
     provider: {
-      only: ["deepinfra/fp8"],
+      only: ["parasail/fp8"],
       allow_fallbacks: false,
       zdr: true,
       require_parameters: true,
       data_collection: "deny",
-      max_price: { prompt: 0.09, completion: 0.55, request: 0 },
+      max_price: { prompt: 0.14, completion: 0.8, request: 0 },
     },
     response_format: {
       type: "json_schema",
@@ -410,7 +415,7 @@ it("AI-8 · operator only, fixed text, one permanent ticket, no result logging",
         origin,
         authorization: "Bearer fixture",
         "x-lesy-action": "operator-sample",
-        "x-lesy-consent": "one-original-sample-deepinfra-zdr",
+        "x-lesy-consent": "one-original-sample-parasail-zdr",
       },
       body,
     });
@@ -469,7 +474,7 @@ it("AI-9 · operator enrollment cannot enable reader OTP or spend", async () => 
             "x-lesy-action": "operator-sample",
             origin,
             authorization: "Bearer fixture",
-            "x-lesy-consent": "one-original-sample-deepinfra-zdr",
+            "x-lesy-consent": "one-original-sample-parasail-zdr",
           },
         }),
         config,
@@ -554,7 +559,7 @@ it("AI-10 · verified password AMR is confined to one confirmed test account and
           origin,
           authorization: "Bearer fixture",
           "x-lesy-action": "operator-sample",
-          "x-lesy-consent": "one-original-sample-deepinfra-zdr",
+          "x-lesy-consent": "one-original-sample-parasail-zdr",
         },
       });
     const run = vi.fn(async () => new Response(null, { status: 204 }));
@@ -610,7 +615,7 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
   const { generate } = await import("../server/provider.ts");
   const envelope = {
     model: route.model_id,
-    provider: "DeepInfra",
+    provider: "Parasail",
     usage: { cost: 0.001, prompt_tokens: 50, completion_tokens: 20 },
     choices: [
       {
@@ -661,13 +666,13 @@ it("AI-8 · distinguish provider failures without disclosing response details", 
   }
 });
 
-it("AI-3 · DeepInfra accepts only the supported schema subset on the wire", async () => {
+it("AI-3 · Parasail accepts only the supported schema subset on the wire", async () => {
   const { provider, send } = harness();
   expect((await send()).ok).toBe(true);
   const body = JSON.parse(provider.body);
   expect(body.provider).toMatchObject({
-    only: ["deepinfra/fp8"],
-    order: ["deepinfra/fp8"],
+    only: ["parasail/fp8"],
+    order: ["parasail/fp8"],
     allow_fallbacks: false,
     require_parameters: true,
     zdr: true,
@@ -727,7 +732,7 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
   };
   const invoke = (
     action = "operator-schema-recovery",
-    consent = "one-schema-recovery-deepinfra-zdr",
+    consent = "one-schema-recovery-parasail-zdr",
   ) =>
     new Request(origin + "/api/help", {
       method: "POST",
@@ -746,10 +751,10 @@ it("AI-11 · only explicit password recovery with zero key use and an atomic gra
     await send(invoke(), { ...cfg, LESY_EMAIL_OTP: "verified" }),
     await send(invoke(), { ...cfg, VERCEL_ENV: "production" }),
     await send(
-      invoke("operator-sample", "one-original-sample-deepinfra-zdr"),
+      invoke("operator-sample", "one-original-sample-parasail-zdr"),
       cfg,
     ),
-    await send(invoke(undefined, "one-original-sample-deepinfra-zdr"), cfg),
+    await send(invoke(undefined, "one-original-sample-parasail-zdr"), cfg),
   ])
     expect(r.ok).toBe(false);
   provider.credit.usage = 0.01;
@@ -786,7 +791,7 @@ it("AI-12 · never accept truncation or expose provider details", async () => {
     const transport = vi.fn(async () =>
       Response.json({
         model: route.model_id,
-        provider: "DeepInfra",
+        provider: "Parasail",
         choices: [choice],
         usage,
         ...change,
@@ -807,7 +812,7 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
     LESY_SMOKE_OPERATOR: "enroll",
     LESY_MODEL_OPERATOR_UUID: actor,
   };
-  const invoke = (body?: string, consent = "one-model-deepinfra-zdr") =>
+  const invoke = (body?: string, consent = "one-model-parasail-zdr") =>
     new Request(origin + "/api/help", {
       method: "POST",
       headers: {
@@ -832,7 +837,7 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
   }
   expect((await send(invoke("text"), cfg)).status).toBe(403);
   expect(
-    (await send(invoke(undefined, "one-schema-recovery-deepinfra-zdr"), cfg))
+    (await send(invoke(undefined, "one-schema-recovery-parasail-zdr"), cfg))
       .status,
   ).toBe(403);
   expect((await send(invoke(), cfg, crypto.randomUUID())).status).toBe(403);
@@ -870,7 +875,7 @@ it("AI-15 · preserve literal forms from IDs and classify semantic failures with
     generate({ ...q, selection: null }, "fixture", async () =>
       Response.json({
         model: route.model_id,
-        provider: "DeepInfra",
+        provider: "Parasail",
         usage: { cost: 0.000153, prompt_tokens: 192, completion_tokens: 446 },
         choices: [
           {
@@ -1120,7 +1125,7 @@ it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", as
     LESY_SMOKE_OPERATOR: "enroll",
     LESY_ROUTE_APPROVAL: "",
     LESY_EMAIL_OTP: "",
-    LESY_GUEST_BETA: "deepinfra-zdr-v1",
+    LESY_GUEST_BETA: "parasail-zdr-v1",
   };
   const invoke = () => {
     const r = post(q, {
@@ -1131,6 +1136,12 @@ it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", as
     r.headers.delete("authorization");
     return r;
   };
+  const oldConsent = invoke();
+  oldConsent.headers.set(
+    "x-lesy-consent",
+    "openrouter-deepinfra-fp8-paragraph-v2",
+  );
+  expect((await send(oldConsent, cfg)).status).toBe(403);
   const bad = invoke();
   bad.headers.delete("x-lesy-consent");
   expect((await send(bad, cfg)).status).toBe(403);
@@ -1173,7 +1184,7 @@ it("AI-22 · joined participle stays on its exact occurrence even with a later p
     LESY_ROUTE_APPROVAL: "",
     LESY_EMAIL_OTP: "",
     LESY_SMOKE_OPERATOR: "enroll",
-    LESY_GUEST_BETA: "deepinfra-zdr-v1",
+    LESY_GUEST_BETA: "parasail-zdr-v1",
   };
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {

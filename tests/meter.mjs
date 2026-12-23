@@ -126,8 +126,14 @@ try {
   const next = crypto.randomUUID();
   await guest(first, hashes[2], "reserve", next);
   assert.equal(await spent(), before + 350000);
+  await admin.query(await readFile("server/parasail-price.sql", "utf8"));
   await call(first, guests[2], "failed", next);
   assert.equal(await spent(), before + 350000);
+  const switched = crypto.randomUUID();
+  await guest(first, hashes[2], "reserve", switched);
+  assert.equal(await spent(), before + 390000);
+  await call(first, guests[2], "success", switched, 500);
+  assert.equal(await spent(), before + 350500);
   await admin.query("update lesy_meter.pool set micros=1980411");
   assert.equal(
     (await guest(first, hashes[2], "reserve", crypto.randomUUID())).code,

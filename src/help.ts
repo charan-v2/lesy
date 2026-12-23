@@ -48,7 +48,7 @@ export const allowance = z.object({
   code: z.enum(["ok", "personal", "shared", "busy", "duplicate", "network"]),
 });
 export type Allowance = z.infer<typeof allowance>;
-export const consent = "openrouter-deepinfra-fp8-paragraph-v2";
+export const consent = "openrouter-parasail-fp8-paragraph-v2";
 export class InvalidAnswer extends Error {
   readonly code:
     | "text"

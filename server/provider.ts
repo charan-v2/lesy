@@ -64,73 +64,24 @@ export async function eligible(key: string, transport: typeof fetch) {
 export async function routeStatus(key: string, transport: typeof fetch) {
   const raw = await metadata("endpoints/zdr", key, transport, 12 * 1024 * 1024);
   const { data } = z.object({ data: z.array(z.unknown()) }).parse(raw);
-  if (import.meta.main || process.argv[1]?.endsWith("/server/preflight.ts")) {
-    for (const raw of data) {
-      const entry = z
-        .object({
-          model_id: z.string(),
-          tag: z.string(),
-          provider_name: z.string(),
-          status: z.literal(0),
-          safety_retention: z.literal(false),
-          context_length: z.number(),
-          pricing: z.object({
-            prompt: z.string(),
-            completion: z.string(),
-            request: z.literal("0").optional(),
-          }),
-          supported_parameters: z.array(z.string()),
-        })
-        .safeParse(raw);
-      if (!entry.success) continue;
-      const e = entry.data;
-      if (
-        !/^(qwen|mistralai|meta-llama|google|openai|deepseek|moonshotai)\//.test(
-          e.model_id,
-        ) ||
-        e.tag.startsWith("deepinfra") ||
-        !requiredParameters.every((x) => e.supported_parameters.includes(x)) ||
-        e.supported_parameters.includes("reasoning") ||
-        !Number(e.pricing.prompt) ||
-        !Number(e.pricing.completion)
-      )
-        continue;
-      const bound = Math.ceil(
-        (e.context_length * Number(e.pricing.prompt) +
-          1600 * Number(e.pricing.completion)) *
-          1e6,
-      );
-      if (bound <= 28000 || e.model_id === model)
-        console.info(
-          "Route option",
-          e.model_id,
-          e.tag,
-          e.provider_name,
-          e.context_length,
-          e.pricing.prompt,
-          e.pricing.completion,
-          bound,
-        );
-    }
-  }
   const candidates = data.filter(
     (entry) =>
       z
-        .object({ tag: z.literal("deepinfra/fp8"), model_id: z.literal(model) })
+        .object({ tag: z.literal("parasail/fp8"), model_id: z.literal(model) })
         .safeParse(entry).success,
   );
   const qualified = candidates.filter((entry) => {
     const check = z
       .object({
-        tag: z.literal("deepinfra/fp8"),
-        provider_name: z.literal("DeepInfra"),
+        tag: z.literal("parasail/fp8"),
+        provider_name: z.literal("Parasail"),
         model_id: z.literal(model),
         safety_retention: z.boolean(),
         status: z.literal(0),
         context_length: z.number().min(4096).max(262144),
         pricing: z.object({
-          prompt: z.literal("0.00000009"),
-          completion: z.literal("0.00000055"),
+          prompt: z.literal("0.00000014"),
+          completion: z.literal("0.0000008"),
           request: z.literal("0").optional(),
         }),
         supported_parameters: z.array(z.string()),
@@ -151,7 +102,7 @@ export async function routeStatus(key: string, transport: typeof fetch) {
   return {
     eligible,
     sampleReady: eligible && qualified.length === 1 && candidates.length === 1,
-    alternatives: eligible ? [model + "@deepinfra/fp8"] : [],
+    alternatives: eligible ? [model + "@parasail/fp8"] : [],
     listed: candidates.length > 0,
     safetyAffirmed: candidates.some(
       (entry) =>
@@ -250,7 +201,7 @@ function bindWord(
 }
 const envelope = z.object({
   model: z.literal(model),
-  provider: z.literal("DeepInfra"),
+  provider: z.literal("Parasail"),
   error: z.null().optional(),
   usage: z.object({
     cost: z.number().positive().max(0.32),
@@ -331,13 +282,13 @@ export async function generate(
         max_tokens: maxOutputTokens,
 
         provider: {
-          only: ["deepinfra/fp8"],
-          order: ["deepinfra/fp8"],
+          only: ["parasail/fp8"],
+          order: ["parasail/fp8"],
           allow_fallbacks: false,
           require_parameters: true,
           data_collection: "deny",
           zdr: true,
-          max_price: { prompt: 0.09, completion: 0.55, request: 0 },
+          max_price: { prompt: 0.14, completion: 0.8, request: 0 },
         },
         messages: [
           { role: "system", content: instructions + "\n" + task },
@@ -440,7 +391,7 @@ export async function generate(
     const micros = Math.ceil(
       Math.max(
         usage.cost * 1e6,
-        usage.prompt_tokens * 0.09 + usage.completion_tokens * 0.55,
+        usage.prompt_tokens * 0.14 + usage.completion_tokens * 0.8,
       ),
     );
     return { answer, micros };

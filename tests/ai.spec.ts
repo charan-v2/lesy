@@ -86,7 +86,7 @@ async function setup(page: Page, qa = false) {
     if (req.headers()["x-lesy-action"] === "allowance")
       return route.fulfill({ json: { allowance: allowance() } });
     expect(req.headers()["x-lesy-consent"]).toBe(
-      "openrouter-deepinfra-fp8-paragraph-v2",
+      "openrouter-parasail-fp8-paragraph-v2",
     );
     const q = req.postDataJSON();
     calls.push(q);
@@ -360,7 +360,7 @@ test("AI-21 guest opens sample without login and caches one consented lookup", a
     expect(req.headers()["x-lesy-browser"]).toBe(uid);
     expect(req.headers().authorization).toBeUndefined();
     if (req.headers()["x-lesy-action"] !== "allowance") {
-      expect(req.headers()["x-lesy-consent"]).toContain("deepinfra");
+      expect(req.headers()["x-lesy-consent"]).toContain("parasail");
       expect(req.postDataJSON()).toEqual({
         paragraph: "Er stieg in den Zug ein.",
         selection: { start: 3, end: 8 },
@@ -400,6 +400,9 @@ test("AI-23 · upstream congestion keeps allowance without automatic retry", asy
   await enter(page);
   await word(page);
   await login(page);
+  await expect(page.getByRole("dialog")).toContainText(
+    "OpenRouter and Parasail",
+  );
   qa.congest();
   await page.getByText("Send for one lookup").tap();
   const dialog = page.getByRole("dialog");

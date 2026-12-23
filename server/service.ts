@@ -129,10 +129,10 @@ export async function serve(
         req.headers.get("origin") !== url.origin ||
         req.headers.get("x-lesy-consent") !==
           (final
-            ? "one-model-deepinfra-zdr"
+            ? "one-model-parasail-zdr"
             : recovery
-              ? "one-schema-recovery-deepinfra-zdr"
-              : "one-original-sample-deepinfra-zdr")
+              ? "one-schema-recovery-parasail-zdr"
+              : "one-original-sample-parasail-zdr")
       )
         return fail(403);
       // Some runtimes expose a zero-byte POST as an empty stream.
@@ -221,7 +221,7 @@ export async function serve(
     if (qa && (!qaId || !z.uuid().safeParse(qaId).success)) return fail(403);
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
-      env.LESY_ROUTE_APPROVAL === "deepinfra-fp8-zdr-only-no-logging-v1";
+      env.LESY_ROUTE_APPROVAL === "parasail-fp8-zdr-only-no-logging-v1";
     if (url.search || (!guest && !qa && !emailReady)) return fail(503);
     if (req.method === "GET")
       return json({ authUrl, publicKey, ...(qa ? { password: true } : {}) });
@@ -296,7 +296,7 @@ export async function serve(
           );
         if (!q || !id) return fail(400);
         const cap = await credit(key, transport);
-        if (guest ? cap.remainingMicros < 30000 : !cap.available)
+        if (guest ? cap.remainingMicros < 40000 : !cap.available)
           return json(
             { allowance: { ...allowance.parse(current), code: "shared" } },
             429,
@@ -316,7 +316,7 @@ export async function serve(
         let result;
         try {
           result = await generate(q, key, transport, qa);
-          if ((qa || guest) && result.micros > 30000)
+          if ((qa && result.micros > 30000) || (guest && result.micros > 40000))
             throw new GenerationFailure("cost");
         } catch (error) {
           if (qa || guest)

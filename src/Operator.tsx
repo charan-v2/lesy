@@ -128,10 +128,10 @@ export function Operator({
               ? "operator-schema-recovery"
               : "operator-sample",
           "x-lesy-consent": final
-            ? "one-model-deepinfra-zdr"
+            ? "one-model-parasail-zdr"
             : recovery
-              ? "one-schema-recovery-deepinfra-zdr"
-              : "one-original-sample-deepinfra-zdr",
+              ? "one-schema-recovery-parasail-zdr"
+              : "one-original-sample-parasail-zdr",
         },
       });
       if (!result.ok) {
@@ -195,7 +195,7 @@ export function Operator({
         <>
           <p>
             Send “Er stieg in den Zug ein.” and the selection “stieg” to Qwen3
-            235B on DeepInfra via OpenRouter once, with zero data retention.
+            235B on Parasail via OpenRouter once, with zero data retention.
             This uses the shared $2 budget.
           </p>
           <button style={{ padding: 14 }} onClick={() => void run()}>
