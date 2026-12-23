@@ -318,9 +318,9 @@ export async function serve(
           result = await generate(q, key, transport, qa);
           if (qa && result.micros > 30000) throw new GenerationFailure("cost");
         } catch (error) {
-          if (qa)
+          if (qa || guest)
             console.warn(
-              "Lesy QA failure",
+              guest ? "Lesy guest failure" : "Lesy QA failure",
               error instanceof GenerationFailure ? error.stage : "unknown",
             );
           const meter = await account("failed", id);

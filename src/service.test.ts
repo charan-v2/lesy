@@ -1141,3 +1141,60 @@ it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", as
   expect((await send(invoke(), cfg)).status).toBe(200);
   expect(calls.slice(-3)).toEqual(["guest-reserve", "dispatch", "success"]);
 });
+
+it("AI-22 · joined participle stays on its exact occurrence even with a later preposition", async () => {
+  const { send, provider } = harness();
+  const paragraph =
+    "Am Morgen öffnete Lina das Fenster. Sie sah, dass der Regen aufgehört hatte, und machte sich auf den Weg zur Arbeit.";
+  const start = paragraph.indexOf("aufgehört");
+  const query = {
+    paragraph,
+    selection: { start, end: start + "aufgehört".length },
+  };
+  const cfg = {
+    ...env,
+    LESY_ROUTE_APPROVAL: "",
+    LESY_EMAIL_OTP: "",
+    LESY_SMOKE_OPERATOR: "enroll",
+    LESY_GUEST_BETA: "deepinfra-zdr-v1",
+  };
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const partner of ["auf", "", "unknown"]) {
+      const r = post(query, {
+        "x-vercel-forwarded-for": "192.0.2.4",
+        "x-lesy-browser": actor,
+        cookie: "__Host-lesy=" + "a".repeat(43),
+      });
+      r.headers.delete("authorization");
+      provider.output = JSON.stringify({
+        focus: {
+          lemma: "aufhören",
+          german: "zu Ende sein",
+          english: "to stop",
+          source: "aufgehört",
+          partner,
+        },
+        terms: [],
+        hint: "Achte auf das Wetter.",
+        strongerHint: "Es regnet jetzt nicht mehr.",
+        translation:
+          "In the morning Lina opened the window. She saw that the rain had stopped and set off for work.",
+      });
+      const response = await send(r, cfg);
+      if (partner === "unknown") {
+        expect(response.status).toBe(502);
+        expect(warn.mock.calls).toEqual([
+          ["Lesy guest failure", "answer-focus-partner"],
+        ]);
+      } else {
+        expect(response.status).toBe(200);
+        expect((await response.json()).answer.terms[0].parts).toEqual([
+          { id: 11, form: "aufgehört" },
+        ]);
+      }
+    }
+  } finally {
+    warn.mockRestore();
+  }
+});
