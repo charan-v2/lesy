@@ -856,9 +856,10 @@ it("AI-15 · preserve literal forms from IDs and classify semantic failures with
       }),
     );
   expect((await run([1, 5])).answer).toEqual(answer);
+  expect((await run([1, 5, 1])).answer).toEqual(answer);
   for (const [parts, stage] of [
     [[1, 6], "answer-id-range"],
-    [[1, 1], "answer-duplicate"],
+
     [[5], "answer-selection"],
     [[], "answer-parts"],
   ] as [number[], string][]) {
@@ -918,4 +919,34 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
   });
   expect(calls.slice(-3)).toEqual(["reserve", "dispatch", "success"]);
   expect(new TextEncoder().encode(provider.body).length).toBeLessThan(4096);
+});
+it("AI-17 · preserve a selected separable verb despite duplicate IDs and overlapping glosses", async () => {
+  const verb = wireAnswer.terms[0];
+  const particle = { ...verb, lemma: "ein", parts: [5] };
+  const noun = { ...verb, lemma: "der Zug", parts: [4] };
+  const repeated = { ...verb, parts: [1, 1, 5, 5] };
+  for (const terms of [
+    [particle, repeated, verb, noun],
+    [verb, noun, particle, repeated],
+  ]) {
+    const { send, provider, calls } = harness();
+    provider.output = JSON.stringify({ ...wireAnswer, terms });
+    const response = await send();
+    expect(response.status).toBe(200);
+    expect((await response.json()).answer.terms).toEqual([
+      answer.terms[0],
+      { ...noun, parts: [{ id: 4, form: "Zug" }] },
+    ]);
+    expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
+  }
+  for (const extra of [
+    { ...verb, lemma: "other" },
+    { ...verb, parts: [1, 4] },
+    { ...particle, english: "<unsafe>" },
+    { ...particle, parts: [5, 6] },
+  ]) {
+    const { send, provider } = harness();
+    provider.output = JSON.stringify({ ...wireAnswer, terms: [verb, extra] });
+    expect((await send()).status).toBe(502);
+  }
 });
