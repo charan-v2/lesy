@@ -193,9 +193,18 @@ function bindWord(
     const matches = words.flatMap((w, i) =>
       i !== selected && w.segment === partner ? [i] : [],
     );
-    if (matches.length !== 1)
-      throw new GenerationFailure("answer-focus-partner");
-    parts.push(matches[0]);
+    // Only enrich the verified occurrence. Do not bind an ambiguous token
+    // or an unrelated auxiliary, or expose the model's raw partner string.
+    const lemma = definition.lemma.toLocaleLowerCase("de");
+    const plausibleParticle = [source, partner].some((form) => {
+      const prefix = form.toLocaleLowerCase("de");
+      return (
+        prefix.length >= 2 &&
+        lemma.length > prefix.length &&
+        lemma.startsWith(prefix)
+      );
+    });
+    if (matches.length === 1 && plausibleParticle) parts.push(matches[0]);
   }
   return { ...rest, terms: [{ ...definition, parts }, ...terms] };
 }

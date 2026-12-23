@@ -109,3 +109,5 @@ AI-23 · Given an upstream 429, show service congestion, keep the daily allowanc
 AI-24 · When a failed reservation has independently verified settled charges, an operator-only adjustment can credit only the documented difference once. Preserve the original attempt, daily usage and all unrelated holds. Reject replay, mismatched evidence, pending work or inconsistent balances. No automated reconciliation or inference.
 
 AI-25 · Following upstream throttling, verify alternatives using read-only authenticated route metadata. Require a single healthy paid structured-output endpoint, explicit Safety Retention exclusion, ZDR, no fallback, bounded price and updated provider consent before any submission. Reject outdated consent and reuse no results across routes.
+
+AI-26 · Supersedes AI-19/22 only for optional partner metadata. Given an exact selected source and otherwise valid explanation, when an extra verb partner is missing from the passage or ambiguous, omit its association and retain the tapped occurrence. Never render or cache the rejected metadata. Keep rejecting mismatched focus, invalid vocabulary, unsafe text or incomplete answers.

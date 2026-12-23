@@ -1017,11 +1017,7 @@ it("AI-19 · bind the exact selection independently of vocabulary and reject gue
     id: 3,
     form: "stieg",
   });
-  for (const bad of [
-    undefined,
-    { ...focus, source: "Zug" },
-    { ...focus, partner: "missing" },
-  ]) {
+  for (const bad of [undefined, { ...focus, source: "Zug" }]) {
     provider.output = JSON.stringify({
       ...wordReply,
       focus: bad,
@@ -1030,9 +1026,12 @@ it("AI-19 · bind the exact selection independently of vocabulary and reject gue
     expect((await send()).status).toBe(502);
   }
   provider.output = JSON.stringify(wordReply);
-  expect(
-    (await send(post({ ...q, paragraph: "Er stieg in ein Auto ein." }))).status,
-  ).toBe(502);
+  const ambiguous = await send(
+    post({ ...q, paragraph: "Er stieg in ein Auto ein." }),
+  );
+  expect((await ambiguous.json()).answer.terms[0].parts).toEqual([
+    { id: 1, form: "stieg" },
+  ]);
   provider.output = JSON.stringify(wireAnswer);
   expect((await send(post({ ...q, selection: null }))).status).toBe(200);
   expect(
@@ -1170,7 +1169,7 @@ it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", as
   }
 });
 
-it("AI-22 · joined participle stays on its exact occurrence even with a later preposition", async () => {
+it("AI-22 AI-26 · joined participle stays on its exact occurrence even with a later preposition", async () => {
   const { send, provider } = harness();
   const paragraph =
     "Am Morgen öffnete Lina das Fenster. Sie sah, dass der Regen aufgehört hatte, und machte sich auf den Weg zur Arbeit.";
@@ -1188,7 +1187,15 @@ it("AI-22 · joined participle stays on its exact occurrence even with a later p
   };
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    for (const partner of ["auf", "", "unknown"]) {
+    for (const partner of [
+      "auf",
+      "",
+      "unknown",
+      "auf-",
+      "hatte",
+      "aufgehört",
+      "<unsafe>",
+    ]) {
       const r = post(query, {
         "x-vercel-forwarded-for": "192.0.2.4",
         "x-lesy-browser": actor,
@@ -1210,17 +1217,17 @@ it("AI-22 · joined participle stays on its exact occurrence even with a later p
           "In the morning Lina opened the window. She saw that the rain had stopped and set off for work.",
       });
       const response = await send(r, cfg);
-      if (partner === "unknown") {
-        expect(response.status).toBe(502);
-        expect(warn.mock.calls).toEqual([
-          ["Lesy guest failure", "answer-focus-partner"],
-        ]);
-      } else {
-        expect(response.status).toBe(200);
-        expect((await response.json()).answer.terms[0].parts).toEqual([
-          { id: 11, form: "aufgehört" },
-        ]);
-      }
+      expect(response.status).toBe(200);
+      const { answer: result } = await response.json();
+      expect(result.terms[0]).toEqual({
+        lemma: "aufhören",
+        german: "zu Ende sein",
+        english: "to stop",
+        parts: [{ id: 11, form: "aufgehört" }],
+      });
+      expect(result.translation).toContain("the rain had stopped");
+      expect(result.hint).toBe("Achte auf das Wetter.");
+      expect(warn).not.toHaveBeenCalled();
     }
   } finally {
     warn.mockRestore();
