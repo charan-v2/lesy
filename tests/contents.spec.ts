@@ -251,13 +251,14 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(open).toBeFocused();
-  const controls = page.getByRole("button", { name: "Reading controls" });
+
   await page.getByLabel("Next page").tap();
   await expect(page.locator("footer")).toHaveText(/^2 /);
   await page.getByLabel("Previous page").tap();
   await expect(page.locator("footer")).toHaveText(/^1 /);
   await expect(page.locator("article")).toBeFocused();
-  await controls.press("Enter");
+  await page.locator("#running-title").tap();
+  await expect(page.locator(":popover-open,dialog[open]")).toHaveCount(0);
   await page.getByRole("button", { name: "Paragraph help" }).press("Enter");
   await expect(
     page.getByRole("dialog", { name: "Reading companion" }),
@@ -445,7 +446,7 @@ test("TURN-1 · blank lower page turns exactly once in either direction and resp
         ],
       });
     }
-    await page.waitForTimeout(60);
+    await page.waitForTimeout(150);
     await session.send("Input.dispatchTouchEvent", {
       type: cancel ? "touchCancel" : "touchEnd",
       touchPoints: [],

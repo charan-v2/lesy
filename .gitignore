@@ -5,3 +5,4 @@ playwright-report/
 .env*
 *.epub
 !public/sample.epub
+!public/grimm.epub

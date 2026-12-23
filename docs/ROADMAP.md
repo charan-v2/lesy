@@ -14,9 +14,6 @@ Build a Vite React TypeScript reader spike. Provide an original, small EPUB fixt
 - [ ] Test inline emphasis, umlauts and “Er stieg in den Zug ein.” Preserve the offsets of both verb parts.
 - [ ] Run Vitest and Playwright checks. Document a physical iPhone Safari run separately, recording any native gesture conflict or pending check.
 
-### Later milestones
+### Current reader and next decisions
 
-2. Refine typography and add the companion sheet with deterministic examples.
-3. Connect contextual AI with validated output, privacy controls and a small German evaluation set.
-4. Persist books, anchors and cached explanations. Verify offline reopening.
-5. Test a private deployment on an iPhone over two reading sessions. Record friction, comprehension, cost and response time.
+The [Library and reading journeys](DESIGN.md#library-and-reading-journeys) cover local reading, persistence and the selection sheet. The [staging pilot](ARCHITECTURE.md#staging-prerequisites) adds optional email-code sign-in and budgeted help. Verify the full staging journey and actual language quality before any release decision. Keep local reading account-free.

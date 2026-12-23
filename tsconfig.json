@@ -5,16 +5,10 @@
     "moduleResolution": "bundler",
     "strict": true,
     "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "skipLibCheck": true,
-    "types": ["node", "vite/client"]
+    "skipLibCheck": true
   },
-  "include": [
-    "src",
-    "server",
-    "tests",
-    "playwright.config.ts",
-    "vite.config.ts"
-  ]
+  "include": ["src", "api", "server", "tests", "playwright.config.ts"]
 }

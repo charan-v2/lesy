@@ -4,6 +4,13 @@
 
 Lesy is a prototype mobile-first EPUB reader for learners of German.
 
+## Staging and release
+
+- `staging` is the development and QA branch. Keep `main` for reviewed releases. Test the latest staging build before opening or merging a release PR to `main`.
+- Use the stable, protected Vercel Git branch URL for routine testing. It updates to the latest successful staging deployment. Vercel still generates a separate URL for each commit; use that URL or the deployment dashboard only when verifying an exact build or isolating browser data. See [Vercel's URL guide](https://vercel.com/docs/deployments/generated-urls).
+- Browser-local EPUBs and progress belong to the exact site origin. Keep using the staging branch URL if you want the same test shelf across builds. Moving from an old preview URL to staging does not move its shelf.
+- Keep deployment protection enabled. Use repository-owned practice EPUBs for QA, never a user's private EPUB. Every build serves the same reader. Guest lookups are available on the protected staging branch and explicitly enabled canonical production deployment. No production changes are made by a staging push.
+
 ## Start reading
 
 Use Node 24 and npm.
@@ -13,7 +20,9 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. In **Library**, choose **Das letzte Licht** or **Import EPUB**. Tap **Lesy** to return. Reopening a book restores the saved word’s page, even if the screen dimensions have changed.
+Open the local address printed by Vite. In **Library**, tap [Das letzte Licht](public/sample.epub) or **Zwei Märchen** under **Samples**. The **+** beside **Imported books** opens the EPUB file picker. In the guest beta, **User** shows AI reading help, browser allowance and consent controls, with details under **Privacy & data**.
+
+Tap **Lesy** to return. Each row shows progress from the saved word, reaching 100% on the final page. Reopening a book restores the page containing that word, even after reflow. Opening a sample never adds a library import. An exact copy made by the old practice shortcut shares one visible sample row with the latest place. Its stored copy stays intact. Different texts with the same title keep separate rows.
 
 Lesy uses one built-in text reader. Books previously imported with the Foliate experiment open at the same saved word on this site without reimport. Publisher emphasis, centering and illustrations from that experiment no longer appear. Page numbers can change with reflow.
 
@@ -27,39 +36,34 @@ Tap the list icon at top right for the full-page **Table of contents**. Close wi
 
 **Refreshing an incomplete index** — On the same site and in the same browser, tap **Lesy → Import EPUB** and pick the original file once. Reopening a book alone cannot rebuild the index because earlier imports stored extracted prose and resolved links only. Lesy updates the most recently opened match in place when title, passage text and reading order match exactly. It preserves the saved word and avoids replacing a longer saved index with a shorter one. If the parsed text differs, the old entry and position remain intact and the new import opens separately. Library storage is specific to the browser and origin, so a different preview hostname has a separate shelf.
 
-Double-tap a word for a German note where available. Tap **English** for the gloss. Try either “stieg” or “ein” in the train sentence.
+Turn pages with the arrows beside the page count, a horizontal swipe anywhere on the reading surface or the left and right arrow keys. The centered title and chapter line are labels. Tap the list icon for navigation.
 
-Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Tap the book title to open **Reading controls** and choose **Paragraph help** for the first visible block. For a specific occurrence, select a numbered word on the current page and confirm with **Word help**. Turn pages with the arrows beside the page count, a horizontal swipe anywhere on the reading surface or the left and right arrow keys. The three tabs stay available even when a passage has no prepared notes or live provider. The header shows the chapter at the saved word when known. Try **Show more words** or **Another hint**. Tap the circular ×, tap outside the sheet or pull down on the handle to continue.
+Double-tap a word to select that occurrence. Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Keyboard and screen reader users can reach **Paragraph help** and **Word on this page** after the page controls in tab order. Confirm an occurrence with **Word help**. Close with ×, Escape, a backdrop tap or a downward drag on the handle. Guest help needs no Lesy sign-in. The first **Allow and get help** permits this lookup and later deliberate help gestures in sample and imported books on this browser. Only the current paragraph and any selected word are sent to OpenRouter and Parasail. Withdraw permission in **User**. Reading and changing pages do not send any text.
 
-The built-in story always uses handwritten notes. Imported books have optional contextual help (below). IndexedDB keeps extracted book text and progress in this browser on this origin. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
+Reading works without a login. IndexedDB keeps extracted book text and progress in this browser on this origin. While a position write is pending, tab storage keeps the word index, percentage and timestamp so an immediate reload can recover them. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 
 The adapter extracts prose from UTF-8 XHTML in spine order. Lesy honors explicit inline page breaks before blocks and omits publisher styling and images. It never runs EPUB scripts or fetches external book resources. Fixed layouts and encrypted archives (including font obfuscation) are unsupported. Preview limits are 20 MiB each for file size and expanded entries read, 500,000 characters and 10,000 blocks.
 
 See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local renderer results and migration constraints. XHTML 1.x support includes Latin-1 and common typographic character names with a standard public doctype. Lesy does not load external DTDs.
 
-## Contextual help for imports
+## Guest help
 
-The default Vite app has no model connection. Stop Vite before running the local reader on the same port. Use Node 24 and open `http://127.0.0.1:5173` exactly. No account or key is needed for the demo.
+Each successful new explanation uses one of 30 daily lookups. The allowance resets at midnight in Berlin. Open **Das letzte Licht**, double-tap *stieg* in *Er stieg in den Zug ein.* and approve once. From a fresh allowance expect 29 left. Close and hold the same paragraph. Check Vocabulary, Hints, Translation and double-tap *ein*. Expect 29 throughout. An uncovered word requests a new explanation when permission is remembered. Withdraw consent in User before trying another word to see the prompt again. [Dictionary options](docs/DICTIONARY.md) describes future local lookup.
 
-```sh
-LESY_MODE=demo npm run reader
-```
+The cache lasts in this browser tab through reloads. Close the tab on shared devices. Closing the tab or clearing browser data can lose cached results. Read the [staging prerequisites](docs/ARCHITECTURE.md#guest-beta) before any real lookup.
 
-Choose **Import EPUB** and select `public/sample.epub` through Files. Double-tap “stieg” or “ein” in “Er stieg in den Zug ein.” and tap **Show demo**. Hold that paragraph for Vocabulary, Hints and Translation. Demo answers are fixtures for this sentence and “Der Preis stieg um ein Prozent.” only. The built-in sample tile always opens the original M2 notes.
+## German reading sample
 
-For live use on a trusted single-user machine, supply `OPENAI_API_KEY` and `LESY_MODEL` to the server process through a private environment or secret manager. Choose an OpenAI Responses model supporting Structured Outputs. Never use a `VITE_` variable for credentials. Run `npm run build`, then `LESY_MODE=live node server/index.ts`. Missing configuration disables help. Each fresh request requires **Send paragraph to OpenAI** and may incur API charges. The selected paragraph (up to 3,000 UTF-16 units), its word forms and selected word index are the only reading data sent to OpenAI. No book identifier, filename, adjacent passage or reading position is included. A paragraph request fills all three tabs. Results may be inaccurate.
+[Zwei Märchen](public/grimm.epub) is a reflowable EPUB 3 with a linked contents page. Open it directly under **Samples**. Picking the identical EPUB through Files opens the same book at the saved place.
 
-The server serves only the build on loopback, checks Host, Origin and mode, and limits requests to two simultaneous and twelve per minute. Production and Vercel environments disable the provider. Do not forward this port or expose this server publicly. Hosted use requires authenticated access and per-user spending controls. No model key belongs in a browser, screenshot or log.
+Jacob and Wilhelm Grimm, [Kinder- und Haus-Märchen, volume 1](https://de.wikisource.org/w/index.php?oldid=1624908&title=Kinder-_und_Haus-M%C3%A4rchen_Band_1_(1857)), seventh edition, Göttingen, Dieterich, 1857. The two complete selections retain the historical spelling.
 
-## Private preview and live pilot requirements
+- [Die Wichtelmänner](https://de.wikisource.org/w/index.php?oldid=3580744&title=Die_Wichtelm%C3%A4nner_(1857)), third tale only, [page 208](https://de.wikisource.org/w/index.php?oldid=2882805&title=Seite:Kinder_und_Hausm%C3%A4rchen_(Grimm)_1857_I_208.jpg).
+- [Der Fuchs und die Gänse](https://de.wikisource.org/w/index.php?oldid=3433621&title=Der_Fuchs_und_die_G%C3%A4nse_(1857)), [page 431](https://de.wikisource.org/w/index.php?oldid=2883022&title=Seite:Kinder_und_Hausm%C3%A4rchen_(Grimm)_1857_I_431.jpg).
 
-A build with the system variable `VERCEL_ENV=preview` uses only browser-local fixtures for imports. It never contacts the help endpoint. To check it, import `public/sample.epub` from Files and hold “Er stieg in den Zug ein.” The only other supported paragraph is “Der Preis stieg um ein Prozent.” Only the prepared terms within these sentences show word help. Other selections explain that live help is disabled. The built-in sample remains unchanged.
+The original texts are public domain. Transcription and proofreading by German Wikisource contributors, credited in the EPUB and linked revisions. Lesy selected the texts, formatted headings and paragraphs and added navigation and a colophon. No scans, artwork, Gutenberg files or modern notes are included. Under the [Wikisource terms](https://de.wikisource.org/wiki/Wikisource:Lizenzen) and volume notice, this EPUB edition and any protected editorial contributions are available under [CC BY-SA 2.0 Germany](https://creativecommons.org/licenses/by-sa/2.0/de/). Keep attribution and license when sharing the edition. This does not restrict the public-domain texts or license the reader software.
 
-A future private live pilot requires separate implementation and approval. Setting a key alone cannot enable it.
-
-1. Add a same-origin Node function for GET and POST at `/api/help`. Share the input, target and output validators and server-only Responses adapter. The local HTTP server is not a Vercel Function. Replace the unconditional preview fixture path with an explicit pilot gate and keep production disabled.
-2. Protect the preview with Vercel Authentication and require a verified, allowlisted user session in the function. Reject unauthenticated requests, wrong origins, unsupported methods, oversized inputs and missing opt-in. Disable caching and passage logging. Require durable per-user quotas, concurrency controls and a hard aggregate spend limit before provider calls.
-3. After cost approval, configure a dedicated project credential as a sensitive server-side `OPENAI_API_KEY`, a Structured Outputs model in `LESY_MODEL`, and an explicit pilot flag scoped to Preview and this branch only. Never expose credentials via client variables. Keep per-request disclosure and consent. Confirm denial paths and the spending cutoff with a fake provider before any live test.
+Rebuild the identical file offline with `python3 books/grimm.py`. Validate with `epubcheck public/grimm.epub`. Run `npm run e2e -- grimm` for Library and Files checks.
 
 ## Checks
 
@@ -69,12 +73,13 @@ npm run typecheck
 npm test
 npx playwright install chromium
 npm run e2e
-LESY_TEST_PREVIEW=1 npm run e2e
 ```
 
 Stop the dev server before Playwright starts its own. With an installed Chromium, skip the browser download and use `CHROMIUM_PATH=/usr/bin/chromium npm run e2e`.
 
-Playwright builds the app and starts the loopback server in demo mode. It simulates mobile Chromium. The SDK contract test uses a stub transport and makes no paid calls. Physical iPhone Safari testing is pending. Check the Files picker, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
+For the isolated PostgreSQL concurrency check use `PG_BIN=/path/to/postgresql/bin node tests/meter.mjs` as a non-root user with PostgreSQL 17. It starts a temporary database on a private Unix socket.
+
+Playwright tests the built reader in desktop and mobile Chromium with isolated local fixtures. Verify the exact protected staging deployment separately. Physical iPhone Safari and VoiceOver need device checks for Files, native selection and callouts, pinch zoom, edge navigation, hold cancellation and dismissal over the last line.
 
 ## Project notes
 

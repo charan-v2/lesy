@@ -46,3 +46,10 @@ it("discards active markup and joins words across inline boundaries", async () =
   const book = await openBook(await zip.close());
   expect(book.passages.map((p) => p.text)).toEqual(["Grüße aus Berlin"]);
 });
+
+it("BOOK-2 · the historical sample has a linked index", async () => {
+  const book = await openBook(new Blob([readFileSync("public/grimm.epub")]));
+  expect(book.title).toBe("Zwei Märchen");
+  expect(book.contents).toHaveLength(3);
+  expect(Object.keys(book.printed!.links)).toHaveLength(3);
+});

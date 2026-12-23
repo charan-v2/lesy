@@ -13,9 +13,13 @@ Run affected rows for a change and the full matrix before release. Record pass, 
 
 | Coverage | Evidence to collect |
 | --- | --- |
-| [OPEN-1–3](../tests/opening.spec.ts) · Files and Library | Empty shelf, canceled picker, cold import and slow open. Inspect the first visible frame for readable text **and** measured page position. A matching counter or mounted node alone cannot pass. |
+| [LIB-1–4](../tests/library.spec.ts) · Single Library | Check phone and desktop. Samples come first, User reflects sign-in availability and plus opens Files. Compare a matching copy and a different text sharing the title. Verify progress through reflow, reload and the final page. No duplicate samples or separate beta screens. |
+| HELP-1, HELP-4, HELP-6 · Selection | Tap both the header and a printed heading. Neither opens controls. Verify deliberate gestures and keyboard selection, tabs, no automatic submissions and restored focus. |
+| [AI-1–5](../tests/ai.spec.ts) · Optional help | Test first-book tip, sign-in in place, both start orders, exact consent, one charged lookup, tab reuse, uncovered words, reload, failure, dismissal, sign-out and account isolation. |
+| [AI-6–7](../src/service.test.ts) · Limits | Check denied sessions, schema, route and pricing failures, no provider retry, [concurrent PostgreSQL reservations](../tests/meter.mjs), Berlin reset and the shared ceiling. Report actual OTP and inference separately from test doubles. |
+| [OPEN-1–3](../tests/opening.spec.ts) · Files and Library | Empty imports, canceled picker, cold import and slow open. Inspect the first visible frame for readable text **and** measured page position. A matching counter or mounted node alone cannot pass. |
 | OPEN-4–5 · Recovery | Invalid file, interrupted read or save, retry, back and cancellation followed by a late completion. Check focus, row count and saved word. |
-| [OPEN-6](../tests/legacy.preview.ts) · Persistence | New, existing and formerly Foliate imports. Compare the visible passage on warm reopen, reload and resize. Check matching reimport only for index changes. Cancel and confirm deletion independently. |
+| [OPEN-6](../tests/opening.spec.ts) · Persistence | New and existing imports. Compare the visible passage on warm reopen, reload and resize. Check matching reimport only for index changes. Cancel and confirm deletion independently. |
 | Navigation and layout | Small and large EPUB 2/3, broken and nested links, early and late jumps, printed and app Contents. Check text bounds, fresh chapter starts, current marker and focus at narrow widths, short heights and enlarged text. |
 | TURN-1 · [Text](../tests/mobile.spec.ts) and [blank space](../tests/contents.spec.ts) | Short and long pages. Swipe both directions on blank space and text. Verify buttons and keyboard, boundary states, tap, double-tap, hold, cancellation and the three companion tabs. Check controls on the requested screen and their absence from former locations. |
 | Device coverage | Record actual iPhone Safari Files, touch, native selection, edge navigation, zoom and VoiceOver separately from desktop WebKit and mobile Chromium emulation. Never infer device success from either. |
@@ -26,3 +30,9 @@ Run affected rows for a change and the full matrix before release. Record pass, 
 - [ ] For each bug record symptom → missed assumption → reusable guardrail → evidence. Keep durable lessons in the contract or tests. Exclude personal details, copyrighted passages and secrets. Give one consolidated result with checks and gaps. Own repeatable QA.
 
 Adapted from [Spec Kit’s quickstart](https://github.github.com/spec-kit/quickstart.html), [cross-artifact consistency checks](https://github.com/github/spec-kit/blob/main/docs/reference/agentic-sdd.md) and [Playwright’s user-visible testing guidance](https://playwright.dev/docs/best-practices).
+
+AI-21 guest gate: verify protected alias, no Lesy login, denied tampered cookies, shared-network and parallel limits, import and local reading. For authorized live QA use only original samples or original QA imports. Record before/after ledger and verify one word lookup, cached paragraph tabs and unchanged allowance across views. Keep production off pending review. AI-31 authorizes the canonical production guest gate after review and exact staging verification.
+
+AI-28–30 · Use an original multi-sentence import. Check fresh consent, remember/reload, withdrawal, provider change, no background sends and no retry on failure. Verify the allowance across all tabs, English clues, event order, selective vocabulary, direct function words and full translation. Capture the User inset and single Original paragraph divider on a phone-sized viewport. Distinguish local fixtures from paid model evidence.
+
+AI-31–32 · Confirm the compact User sheet, disclosure expansion/collapse and withdrawal on mobile. Check denied disabled flags, other branches and other origins without any provider dispatch; verify production public access, exact SHA, quota and a single authorized real lookup after staging passes. Never raise the shared cap or enable historical routes.

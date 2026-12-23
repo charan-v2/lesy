@@ -12,40 +12,49 @@ Use a quiet, paginated page with legible serif text, generous margins and no per
 
 Cancel a pending hold on movement, cancellation or a second pointer. Suppress the release after a recognized gesture so it cannot activate the next surface. Preserve system edge navigation and zoom. Test native selection conflicts. Provide an accessible button route to assistance.
 
-## Bottom sheet
-
-Use a fixed bottom sheet for v0. Keep the underlying page still even when its last line is covered. Check that dismissal returns focus to the passage. Test the trade-off on short screens before adding adaptive placement.
-
-Paragraph tabs run horizontally in this order.
-
-- **Vocabulary** opens first. Show German explanations, English on request and Show more words.
-- **Hints** provides a small clue, then another on request. For “Das Buch gefällt mir”, point out who experiences the feeling before giving away the sentence.
-- **Translation** shows the full paragraph in English on request.
-
-Show loading and retry states inside the sheet. Allow immediate dismissal. Never replace a newer selection with a late result.
-
 ## Library and reading journeys
 
-| Starting point | Action | Result |
-| --- | --- | --- |
-| Reader | Tap the contents icon | Open full-page Contents at the current section. Choose a row to jump and save its word, or dismiss to keep your place. |
-| Reader | Tap the centered title | Open word and paragraph help controls without leaving the page. |
-| Reader | Tap Lesy at top left | Return to the library, with the last opened book first. |
-| Reader | Double-tap a word or hold a paragraph | Highlight the exact selection while the sheet is open. Imported books show availability and a per-request disclosure. An explicit action starts help. Local demo, sample and OpenAI answers have distinct labels. |
-| Sheet | Tap ×, tap outside or pull the handle down | Remove the highlight and restore focus without moving the page. |
+Use one reader and one Library in every build. Reading and import always work locally without an account. Only the optional contextual help uses sign-in.
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| LIB-1 | A new Library | Open the app on phone or desktop | Samples lists Das letzte Licht and Zwei Märchen first. Imported books has a labeled plus and no invented rows. User opens account controls when available. Otherwise it is disabled. No separate practice or beta flow. |
+| LIB-2 | A sample | Tap its row, open it again or pick the same text through Files | Resume the sample without adding an import. Show only one row for an existing exact copy, using the latest position without erasing either record. Different text with the same title remains separate. |
+| LIB-3 | A local EPUB | Use the plus under Imported books, cancel or confirm deletion | Open Files. Keep new books and their remove actions in Imported books only. Deleting one saved copy leaves all other positions intact. |
+| LIB-4 | Any book | Open, turn, jump, resize, reload or reach the last page | The full row opens the book. Show a small decorative arrow and saved-word percentage, starting at 0% and reaching 100% on the final page. Resume by word after reflow. No start or continue labels. |
+| HELP-1 | A readable page | Tap the running title, chapter line, EPUB heading or ordinary text once | No selection, controls or page movement. Only actual contents links navigate. |
+| HELP-4 | Reading text | Double-tap a word or hold a paragraph | Highlight the precise selection. Offer keyboard and screen-reader selection separately from the title. Dismiss with ×, backdrop, Escape or a downward handle drag. Restore focus and place. |
+| HELP-6 | A selection | Read the sheet or switch paragraph tabs | Keep Vocabulary, Hints and Translation in that order. Explain unavailability. Never invent results or submit on selection or tab change. |
+| TURN-2 | The reader | Tap the contents icon or Lesy | Full-page Contents opens at the active chapter. Jump or close without moving. Lesy returns to the grouped Library. |
+
+### Contextual help
+
+| ID | Given | When | Then |
+| --- | --- | --- | --- |
+| AI-1 | A new browser | Open a book | One dismissible tip describes both gestures. Keep text and page turns available. |
+| AI-2 | No session | Choose User or deliberately ask for help | Verify an email code. Support invalid code, retry, cancel and sign-out. Preserve selection and page. Sign-in sends no book text. |
+| AI-3 | Verified reader | Approve a lookup after disclosure | Send only this paragraph and optional word offsets. Show pending, then the contextual word alone or Vocabulary, Hints and Translation. Leave the sheet dismissible and ignore stale responses. |
+| AI-4 | Same browser and account | Open the paragraph, a covered word or another tab | Reuse the one result across those views without another charge. An uncovered word requires a new explicit request. Clear private results on sign-out. |
+| AI-5 | Signed in | Open User or help | Show remaining successful lookups out of 30 and reset at Berlin midnight. Distinguish personal and shared exhaustion. Keep reading and cached results available. |
+| AI-6 | Concurrent, invalid or failed requests | Attempt a lookup | Verify identity and consent. Reserve before dispatch. Permit one pending generation per user. Enforce a lifetime $2 shared ceiling. A failed answer costs no daily lookup. Retain uncertain spend and require manual retry. |
+| AI-7 | Missing configuration or unverified privacy, pricing or cap | Attempt a lookup | No generation. Show an honest unavailable state. No automatic fallback. Only the protected staging branch can dispatch. |
+
+Plan to reuse the selection sheet, validate one structured response and test the budget against concurrent database transactions. Primary risks are sending text too early, stale selection or account results, and uncertain charges. No production activation, automatic invitations, other login methods, remote book storage or dictionary service.
 
 ### Opening a book
 
-One built-in reader handles all books. Choosing Das letzte Licht opens the sample with prepared notes. Import EPUB opens Files and validates the selected DRM-free book locally. The Library remains visible while opening. The page and its controls appear together when the reader is ready.
+One built-in reader handles all books. Choosing Das letzte Licht opens the practice story directly. Import EPUB opens Files and validates the selected DRM-free book locally. The Library remains visible while opening. The page and its controls appear together when the reader is ready.
 
 | ID | Given | When | Then |
 | --- | --- | --- | --- |
 | OPEN-1 | No imports | Library becomes idle or Files is dismissed | The sample and Import EPUB are available. No phantom row appears. |
+| BOOK-1 | A fresh Library | Open the Grimm selection or import its EPUB through Files | The original German sample remains available. Both paths show a real printed index, chapter links, a source and license page and the same text. Both paths open the same sample. |
+| BOOK-2 | The Grimm reader | Swipe across blank space, choose a chapter, resize or reopen | Move one page per swipe, start each tale on a fresh page and restore the reading position independently of the practice sample. Selection stays local. |
 | OPEN-2 | A file, sample or saved book | Opening takes time | Show a visible, named “Opening book” status with Cancel in Library. No page count or page controls appear. |
 | OPEN-3 | A valid book | Opening succeeds | The first visible reader frame shows readable text at the requested location with its measured current and total pages. A genuine one-page book can show 1 / 1. |
 | OPEN-4 | An invalid file or failed read or save | Opening fails | Explain the error and offer Retry and Back to library. Leave the shelf and saved position intact. Retry can succeed without a duplicate. |
 | OPEN-5 | An opening is pending | The reader cancels | Restore the originating control. Late success or failure cannot add a pending file, change books, steal focus or replace a later result. |
-| OPEN-6 | An existing book, including an experimental import | Continue reading now or after reload | Show the page containing the saved word without reimport or an engine choice. Refreshing the same title and ordered text retains that word and one row. Different text stays separate. |
+| OPEN-6 | An existing import | Reopen now or after reload | Show the page containing the saved word without reimport or an engine choice. Refreshing the same title and ordered text retains that word and one row. Different text stays separate. |
 | TURN-1 | A readable page | Swipe across blank space or text, use an arrow button or press an arrow key | Move exactly one page in the requested direction within bounds. A swipe cancels selection and a hold never turns the page. |
 
 Opening has no simulated delay, placeholder count or second renderer.
@@ -55,3 +64,60 @@ Opening has no simulated delay, placeholder count or second renderer.
 [Substack’s app introduction](https://on.substack.com/p/substackapp) describes one place to collect subscriptions and a focused reading experience. Lesy keeps import on the shelf and keeps the centered title between a library shortcut and a contents icon.
 
 [Medium’s type study](https://medium.design/cast-of-characters-17eaa82755cf) explores a serif and sans-serif pairing. Lesy keeps the story in a local serif stack and uses the system sans serif for controls and the running title. The lighthouse cover is original.
+
+### Operator check
+
+AI-8 (historical first ticket) · Given an explicitly enabled, verified operator on staging, a deliberate empty sample request may use one fixed original sentence once. Require a fresh capped key, the pinned Cohere Command A+ FP8 route with explicit Safety Retention exclusion and atomic reservation. Return only quality checks and accounted cost. Deny visitors, custom text and replays. Preserve the full retention requirement for reader requests.
+
+AI-9 · Given protected staging with operator enrollment enabled, when the owner requests a [Supabase PKCE magic link](https://supabase.com/docs/guides/auth/sessions/pkce-flow) and returns in the same browser, then keep the session in memory, remove the callback code and wait for a separate deliberate AI-8 action. Store only the temporary PKCE verifier across tabs. A missing verifier, wrong account or disabled setting cannot spend. Enrollment alone cannot authorize generation. Leave reader OTP unchanged.
+
+AI-10 · Given a temporary password operator UUID and the dedicated confirmed synthetic identity on staging, when the operator signs in with Supabase password authentication, then show AI-8 consent without generating anything. Reject all other UUIDs, wrong methods, and password sessions on normal reader endpoints. No persistent operator session or reader changes.
+
+AI-9 release check · Given a staging reset, when preflight runs, then report enrollment-only status as a boolean only if the operator setting is exactly enroll and both reader activation settings are absent. Never emit an account identifier or authorize a generation.
+
+AI-8 failure evidence · Given an authenticated fixed sample, when generation fails, record only a fixed failure stage or numeric upstream HTTP status. Never log upstream text, input, tokens, identities or exception details. Preserve the full reservation and one-shot lock. A metadata-only build can report aggregate key usage separately.
+
+AI-3 original provider compatibility · Given a selected word, when sending the strict structured response schema, use only [Cohere-supported keywords](https://docs.cohere.com/v2/docs/structured-outputs#unsupported-schema-features). Keep IDs as integers on the wire. Reject invalid, negative, unsafe or out-of-passage IDs locally before displaying an answer or recording success.
+
+AI-11 · Given the confirmed staging password operator and only the failed original sample with its full $0.32 hold, when the operator explicitly chooses the corrected schema recovery, allow exactly one additional fixed sample under a distinct permanent ticket. Require zero key usage and unchanged routing, account and pool limits. Reject any other ledger history, reader activation, identity mismatch or replay. Never release the original hold or generate during preflight.
+
+AI-12 · Given a pinned route advertising reasoning control, structured output and token limits, disable optional reasoning within the existing 1,600-token ceiling. Reject incomplete responses even with plausible answer text. Missing capabilities fail closed before reservation. Operator diagnostics may include only a fixed failure category, allowlisted completion reason and bounded numeric token counts. No automatic retries.
+
+AI-13 · Given exactly the two failed sample tickets with both full holds, the verified fresh final password identity and the known key balance, when that operator separately confirms the reasoning-disabled fixed sample on protected staging, reserve one distinct final ticket atomically. Reject wrong identities, client text, changed history, reader activation, insufficient budget, duplicates and retries. Enrollment and preflight never generate.
+
+### AI-14 · Paid non-thinking model check
+Given three failed fixed samples and their intact holds, when a new verified staging operator consents to the same fixed sample, allow one atomic reservation only. Reject stale identities, changed input, duplicates, insufficient funds or uncertain privacy metadata. Require an exact paid ZDR endpoint excluding Safety Retention, strict structured output and complete stop. Check metadata before choosing the model, then exercise concurrent reservations and the browser with isolated fixtures. No reader activation, automatic retry or production change.
+
+AI-15 · Given a complete structured reply, when mapping term IDs, restore spelling from the selected paragraph. Reject invalid, repeated or missing selected IDs. Report a fixed rejection category without exposing text. Keep all existing safety checks and never retry.
+
+AI-16 · Given one verified staging test account and four unchanged failed holds, when the operator explicitly submits the fixed train sentence with “stieg” selected, reserve $0.03 before dispatch. Allow at most five attempts globally, one in flight, none after success. Deny altered input, replay and unapproved routes. Errors keep the hold. The reader’s word view, Vocabulary, Hints and Translation must reuse the same result and show 29 remaining after one success. Verify with concurrent SQL sessions, denial tests and the protected browser. No reader activation or automatic retries.
+
+AI-17 · Given overlapping generated terms, when a selected multi-part expression also appears as individual words, keep the whole expression and disjoint vocabulary. Collapse repeated IDs inside a term. Reject ambiguous selected expressions, missing selection, invalid IDs or unsafe text. Keep the reader and cache contract strictly non-overlapping.
+
+AI-18 · Given one failed and one successful initial QA lookup, allow one deliberate quality-v2 submission on the same synthetic account. Keep the original gate closed, isolate cached versions and charge once even across simultaneous clicks. See [German evaluation](GERMAN-EVAL.md). Only a human reading a live response can approve the teaching quality.
+
+AI-19 · Word lookups must contain a dedicated explanation of the tapped surface form. Lesy binds it to the exact occurrence, even for repeated words. Resolve a separable partner only when its surface form identifies one other token unambiguously. Never assign an arbitrary vocabulary item to a missing focus. Test unrelated vocabulary, incorrect spelling, repeated forms and paragraph mode. Only one quality-v3 ticket may follow a failed v2.
+
+AI-20 · A selected word gloss must remain separate from the complete paragraph translation across cached tabs. Reject a gloss duplicated as a sentence when the source contains additional words. Preserve short valid translations. Require a non-circular German paraphrase and a complete English sentence preserving subject, tense and objects. Verify the paid candidate endpoint before switching. Only the fifth QA ticket can be used and it closes on any outcome.
+
+AI-21 · Protected staging guests read, import and request help without login. Only deliberate consent sends the paragraph and selection. A browser gets 30 successful new lookups per Berlin day. Word → paragraph → all tabs reuses one result. Reject invalid credentials, parallel duplicates and over-budget requests before dispatch. A shared network throttle survives cookie replacement and expires. Reading remains available on failure. Test with isolated database races, service fixtures, mobile import and one authorized public-sample staging lookup. No production changes or account sync.
+
+AI-22 · Given an imported sentence with a joined participle, when a lookup repeats its attached particle as a partner, bind only the selected token if the surface form and infinitive corroborate that prefix. Never attach a distant preposition in its place. Keep rejecting invented or ambiguous partners. On guest failure record only the bounded failure stage, never text, identifiers or credentials.
+
+AI-23 · Given an upstream 429, show service congestion, keep the daily allowance and block immediate resubmission in the sheet. Never automatically retry or log a provider body. Guest holds must cover the entire allowed route context and output at enforced ceiling prices, including overhead. Older holds survive migration and failures.
+
+AI-24 · When a failed reservation has independently verified settled charges, an operator-only adjustment can credit only the documented difference once. Preserve the original attempt, daily usage and all unrelated holds. Reject replay, mismatched evidence, pending work or inconsistent balances. No automated reconciliation or inference.
+
+AI-25 · Following upstream throttling, verify alternatives using read-only authenticated route metadata. Require a single healthy paid structured-output endpoint, explicit Safety Retention exclusion, ZDR, no fallback, bounded price and updated provider consent before any submission. Reject outdated consent and reuse no results across routes.
+
+AI-26 · Supersedes AI-19/22 only for optional partner metadata. Given an exact selected source and otherwise valid explanation, when an extra verb partner is missing from the passage or ambiguous, omit its association and retain the tapped occurrence. Never render or cache the rejected metadata. Keep rejecting mismatched focus, invalid vocabulary, unsafe text or incomplete answers.
+
+AI-27 · Given valid help with faulty optional vocabulary, keep exact word focus first and filter each extra independently. Omit entries with missing, excessive, invalid or overlapping positions or unsafe text. When paragraph vocabulary is empty, say so and keep validated hints and translation accessible without retrying. Never promote an extra to replace a missing focus. This supersedes whole-answer rejection for invalid extras.
+
+AI-28 · On protected guest staging, first intentional help shows the provider, scope for sample and imported passages, and future gesture behavior. Remember only explicit agreement in this browser. Recheck it on each new intentional selection. Never dispatch on reading, navigation, tab changes, cached hits, failure or storage changes. Withdrawal in User or a changed scope requires agreement again. Dismiss the tutorial on success or explicit dismissal. Keep the cookie and quota unchanged.
+AI-29 · Show a German headword, part of speech and English contextual gloss first. Omit circular paraphrases and duplicate senses. Keep useful expressions and explicit function-word help, but omit standalone filler from paragraph Vocabulary. Give two progressive English hints with German quotations. Distinguish prior actions from the narrative past. Translate every sentence. Verify all views reuse one result.
+AI-30 · At iPhone widths the User close control clears the top curve. Only one divider precedes Original paragraph in every tab. Verify rendered bounds and spacing. No dictionary download, login, production release or new provider.
+
+AI-31 · Given an approved friends beta, only the canonical production origin https://lesy-six.vercel.app on a Vercel production build of main may enable guest AI with the explicit guest flag and all historical operator/email flags absent. Staging continues to require its protected branch alias and enrollment-only configuration. Other origins and branches fail closed. Both environments use the same dedicated ledger and non-renewing $2 key, with the same cookie, consent, quota, network throttle, route and cap checks. Verify production without signing in; never expose database credentials or private book content.
+
+AI-32 · Given a guest opens User, show AI reading help, remaining allowance and Berlin-midnight reset, and whether consent is on or off. Permit direct withdrawal. Put cookie, network, tab cache, named provider and text sharing details behind an accessible Privacy & data disclosure. Do not silently enable consent: new lookups still require the existing first-use agreement. Keep all result tabs and phone inset unchanged.

@@ -4,25 +4,27 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node server/preflight.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
     "e2e": "playwright test",
     "reader": "npm run build && node server/index.ts"
   },
   "dependencies": {
+    "@supabase/auth-js": "2.120.1",
     "@zip.js/zip.js": "^2.27.0",
     "idb": "^8.0.4",
-    "openai": "^7.79.0",
+    "pg": "8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "saxes": "^6.0.0",
     "sirv": "^3.0.2",
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "prettier": "^3.10.3",
