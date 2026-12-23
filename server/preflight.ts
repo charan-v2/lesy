@@ -80,18 +80,18 @@ if (import.meta.main) {
             result.finalBudgetReady === true &&
             (await finalSample(db, id, false));
           const qa = qaOwner(process.env);
-          const qaReady =
+          const qualityV2Ready =
             !!qa &&
             result.sampleReady === true &&
             (result.keyRemainingMicros ?? 0) >= 320000 &&
             (
               await db.query(
-                "select lesy_meter.qa($1,'status',null,null)->>'code' as code",
+                "select lesy_meter.quality_v2($1,'status',null,null)->>'code' as code",
                 [qa],
               )
             ).rows[0]?.code === "ok";
           return Response.json({
-            qaReady,
+            qualityV2Ready,
             finalReady,
             recoveryReady,
             restricted: row.restricted === true,

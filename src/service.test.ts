@@ -665,7 +665,9 @@ it("AI-3 · Nebius accepts only the supported schema subset on the wire", async 
       check(node.items as Record<string, unknown>);
     } else {
       expect(["integer", "string"]).toContain(node.type);
-      expect(Object.keys(node)).toEqual(["type"]);
+      expect(Object.keys(node).filter((k) => k !== "description")).toEqual([
+        "type",
+      ]);
     }
   }
   check(schema);
@@ -884,7 +886,7 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
     LESY_SMOKE_OPERATOR: "enroll",
     LESY_QA_OPERATOR_UUID: actor,
   };
-  const qa = { "x-lesy-qa": "sample" };
+  const qa = { "x-lesy-qa": "quality-v2" };
   provider.recovery = true;
   provider.credit.usage = 0.002607;
   provider.credit.limit_remaining = 1.997393;
@@ -919,6 +921,16 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
   });
   expect(calls.slice(-3)).toEqual(["reserve", "dispatch", "success"]);
   expect(new TextEncoder().encode(provider.body).length).toBeLessThan(4096);
+  const body = JSON.parse(provider.body);
+  const prompt = body.messages[0].content;
+  expect(prompt).toContain("Präteritum");
+  expect(prompt).toContain("Perfekt requires an auxiliary");
+  expect(prompt).toContain("anrufen");
+  expect(prompt).not.toMatch(/einsteigen|stieg|Zug/);
+  const fields = body.response_format.json_schema.schema.properties;
+  expect(fields.terms.items.properties.english.description).toContain("gloss");
+  expect(fields.strongerHint.description).toContain("together");
+  expect((await send(post(q, { "x-lesy-qa": "sample" }), cfg)).ok).toBe(false);
 });
 it("AI-17 · preserve a selected separable verb despite duplicate IDs and overlapping glosses", async () => {
   const verb = wireAnswer.terms[0];

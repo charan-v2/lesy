@@ -49,7 +49,7 @@ export function Qa() {
         overflow: "auto",
       }}
     >
-      <h1>Staging reading check</h1>
+      <h1>German quality check · v2</h1>
       <p lang="de">
         Er <mark>stieg</mark> in den Zug ein.
       </p>
@@ -65,7 +65,7 @@ export function Qa() {
       </button>
       <SelectionHelp
         key={String(whole)}
-        bookId="qa-train"
+        bookId="qa-quality-v2"
         selection={{ passage: qaPassage, ...qaSelection, whole }}
       />
       <Account />

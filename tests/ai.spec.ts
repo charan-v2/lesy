@@ -25,7 +25,7 @@ const train = {
 };
 async function setup(page: Page, qa = false) {
   const calls: unknown[] = [];
-  let remaining = 30,
+  let remaining = qa ? 29 : 30,
     shared = false,
     fail = false,
     release: (() => void) | undefined,
@@ -72,7 +72,7 @@ async function setup(page: Page, qa = false) {
   });
   await page.route("**/api/help", async (route) => {
     const req = route.request();
-    if (qa) expect(req.headers()["x-lesy-qa"]).toBe("sample");
+    if (qa) expect(req.headers()["x-lesy-qa"]).toBe("quality-v2");
     if (req.method() === "GET")
       return route.fulfill({
         json: {
@@ -108,7 +108,7 @@ async function setup(page: Page, qa = false) {
       },
     });
   });
-  await page.goto(qa ? "/?operator=qa" : "/");
+  await page.goto(qa ? "/?operator=quality-v2" : "/");
   if (!qa) await expect(page.getByLabel("User", { exact: true })).toBeEnabled();
   return {
     calls,
@@ -317,7 +317,7 @@ test("AI-16 · protected sample reuses reader tabs, source occurrence and cache"
   expect(calls).toHaveLength(0);
   await page.getByText("Send for one lookup").click();
   await expect(page.getByText("einsteigen")).toBeVisible();
-  await expect(page.getByText(/29 of 30/).first()).toBeVisible();
+  await expect(page.getByText(/28 of 30/).first()).toBeVisible();
   await page.getByText("Show paragraph").click();
   await expect(page.getByText("einsteigen")).toBeVisible();
   await page.getByRole("tab", { name: "Hints" }).click();

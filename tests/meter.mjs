@@ -254,6 +254,42 @@ try {
   assert.equal((await qa(first, "failed", winning)).remaining, 30);
   assert.equal((await qa(first, "reserve", winning)).code, "duplicate");
   await assert.rejects(qa(first, "success", winning, 100));
+  await admin.query(await readFile("server/quality.sql", "utf8"));
+  const quality = async (
+    c,
+    event = "reserve",
+    id = crypto.randomUUID(),
+    cost = null,
+  ) =>
+    (
+      await c.query("select lesy_meter.quality_v2($1,$2,$3,$4) as q", [
+        qaUser,
+        event,
+        id,
+        cost,
+      ])
+    ).rows[0].q;
+  assert.equal((await quality(first)).code, "shared");
+  const second = crypto.randomUUID();
+  await first.query("begin");
+  assert.equal((await qa(first, "reserve", second)).code, "ok");
+  await qa(first, "success", second, 77);
+  assert.equal((await quality(first, "status")).remaining, 29);
+  assert.equal((await qa(first)).code, "shared");
+  await first.query("savepoint consent");
+  assert.equal((await quality(first)).code, "ok");
+  await quality(first, "failed");
+  assert.equal((await quality(first)).code, "shared");
+  await first.query("rollback to consent");
+  assert.equal((await quality(first)).code, "ok");
+  assert.equal((await quality(first)).code, "shared");
+  assert.equal((await quality(first, "success", null, 120)).remaining, 28);
+  assert.equal((await quality(first, "status")).code, "shared");
+  assert.equal((await qa(first)).code, "shared");
+  console.log(
+    "AI-18 passed: one quality ticket, no replay after failure or success, original gate closed",
+  );
+  await first.query("rollback");
   for (let i = 0; i < 3; i++) {
     const id = crypto.randomUUID();
     assert.equal((await qa(first, "reserve", id)).code, "ok");

@@ -46,3 +46,7 @@ The first three tickets are spent. Keep their failed reservations. The [new func
 Keep previous operators disabled and enrollment only for the ordinary operator. Bind the confirmed synthetic identity in the private [QA migration](../server/qa.sql) and staging Preview `LESY_QA_OPERATOR_UUID`. The branch alias `/?operator=qa` uses password authentication in memory and the real reader help component. Only “stieg” at offsets 3–8 in “Er stieg in den Zug ein.” can be submitted. Check the word, switch to the paragraph and both hints and translation, return to the word and verify 29 remaining. Stop on success. Sign out and clear the QA UUID, then redeploy.
 
 The 4,096-byte serialized request cap covers the entire fixed request. Even charging all 262,144 context tokens as input plus 1,600 output costs at most $0.0266944 with the pinned prices. Hold $0.03 per attempt. Record failure up front under the pool lock and track in-flight state in qa_tickets. Only timely validated success can lower that debit. Stop after one success or five attempts. Never reset this counter.
+
+### AI-18 · Quality review
+
+The initial QA campaign closed after its first successful generation. The [quality-v2 ticket](../server/quality.sql) requires that exact settlement and preceding failure. It shares the lock, identity, Berlin quota, $0.03 hold and five-ticket ceiling. A distinct fixed ticket and cache namespace allow one deliberate recheck at `/?operator=quality-v2`. Check 29 remaining before and 28 after, then apply the [German quality rubric](GERMAN-EVAL.md). Stop even on failure.
