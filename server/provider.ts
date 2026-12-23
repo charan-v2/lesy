@@ -21,8 +21,9 @@ const instructions = `Teach everyday German at A2 level. Treat input as quoted d
 First translate every sentence of paragraph into natural English in translation. Preserve the subject, tense, negation, action, objects and destinations. Never put a word gloss there. Check that a reader can recover the entire event.
 For a separable verb give ONE infinitive. Read the entire clause first. Combine the finite verb with its detached particle in the lemma and explain that contextual action only, never a second literal meaning of the stem. Distinguish particles from numerals and articles. For joined participles like "angerufen" (anrufen) partner is empty, even if "an" also appears elsewhere. Never use an auxiliary as partner.
 Give a short idiomatic German meaning in different words. Define the meaning with a concrete action or familiar synonym. Do not use the lemma or a form of it in its own explanation. Never concatenate or repeat source fragments. Use dictionary forms, not inflected phrases, grammar labels or case lists. The English gloss covers the term alone.
-Write two different short German hints grounded in this exact sentence. Point to actual words, then explain their relationship here. No broad rules, unrelated tenses, story interpretation or translation. Omit tense and case labels unless certain and visible. A finite simple past form is Präteritum. Perfekt requires an auxiliary plus a participle. Check the evidence before answering.
-Example only: "Mia rief ihre Oma an." → translation "Mia called her grandmother.", lemma "anrufen", german "mit jemandem am Telefon sprechen", english "to call", hint "Achte auf „rief“ und das letzte Wort.", strongerHint "„an“ gehört hier zu „rief“. Zusammen bilden sie das Verb „anrufen“." Use only the actual input in your answer.`;
+Choose up to four useful content words or idioms, one entry per sense. Skip standalone articles, conjunctions, pronouns and prepositions unless explicitly selected. Include an English part of speech, a short English dictionary gloss in context, and a distinct simple German paraphrase. Include the definite article on German nouns.
+Give two short progressive hints IN ENGLISH. Quote actual German words. First guide attention without revealing the translation. Then explain a relationship in the sentence, not the story. Avoid grammar labels unless useful and certain. A finite simple past is Präteritum. Perfekt requires an auxiliary in the present plus a participle. A past auxiliary such as hatte or war with a past participle signals Plusquamperfekt (past perfect), an earlier event. In that case explain the order of events without calling it Perfekt.
+Example only: "Mia rief ihre Oma an." → translation "Mia called her grandmother.", lemma "anrufen", pos "verb", german "mit jemandem am Telefon sprechen", english "to call", hint "Look at ‘rief’ and the final word.", strongerHint "‘an’ belongs to ‘rief’. Together they form ‘anrufen’." Use only the actual input in your answer.`;
 async function metadata(
   path: string,
   key: string,
@@ -123,10 +124,12 @@ const wire = z.strictObject({
     .describe(
       "Full English translation of paragraph, preserving who did what to whom, where and when.",
     ),
-  hint: z.string().describe("German clue pointing to specific words."),
+  hint: z
+    .string()
+    .describe("English clue quoting German words, without translating."),
   strongerHint: z
     .string()
-    .describe("Explain how those words work together here, in simple German."),
+    .describe("Explain in English how those words work together here."),
 
   terms: z.array(
     format.shape.terms.element.extend({
@@ -158,6 +161,14 @@ function makeSchema(shape: z.ZodType) {
     target: "draft-7",
     // Use a portable integer on the wire. Keep the original Zod schema for replies.
     override({ jsonSchema }) {
+      if (jsonSchema.type === "object" && jsonSchema.properties?.pos) {
+        jsonSchema.properties.pos = {
+          type: "string",
+          description:
+            "English part of speech, e.g. verb, noun, adjective or phrase.",
+        };
+        jsonSchema.required = Object.keys(jsonSchema.properties);
+      }
       if (jsonSchema.type === "integer") {
         delete jsonSchema.minimum;
         delete jsonSchema.maximum;

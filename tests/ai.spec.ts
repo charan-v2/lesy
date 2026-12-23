@@ -1,3 +1,4 @@
+import { importBook } from "./helpFixture";
 import { test, expect, type Page } from "@playwright/test";
 const uid = "a905ef72-c483-4942-92e0-ae40c2f91001";
 const term = (id: number, form: string) => ({
@@ -19,7 +20,7 @@ const train = {
     },
     term(4, "Zug"),
   ],
-  hint: "Achte auf das letzte Wort.",
+  hint: "Look at the last word.",
   strongerHint: "Die Vorsilbe steht am Ende.",
   translation: "He got on the train.",
 };
@@ -86,7 +87,7 @@ async function setup(page: Page, qa = false, empty = false) {
     if (req.headers()["x-lesy-action"] === "allowance")
       return route.fulfill({ json: { allowance: allowance() } });
     expect(req.headers()["x-lesy-consent"]).toBe(
-      "openrouter-parasail-fp8-paragraph-v2",
+      "openrouter-parasail-fp8-intentional-books-v3",
     );
     const q = req.postDataJSON();
     calls.push(q);
@@ -154,8 +155,8 @@ async function word(page: Page, text = "stieg") {
   await el.tap();
   await el.tap();
 }
-async function paragraph(page: Page) {
-  const box = (await verb(page).boundingBox())!;
+async function paragraph(page: Page, selected = verb(page)) {
+  const box = (await selected.boundingBox())!;
   const c = await page.context().newCDPSession(page);
   await c.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -329,7 +330,7 @@ test("AI-16 · protected sample reuses reader tabs, source occurrence and cache"
   await page.getByText("Send for one lookup").click();
   await expect(page.getByText("einsteigen")).toBeVisible();
   await expect(page.getByText(/27 of 30/).first()).toBeVisible();
-  await page.getByText("English", { exact: true }).click();
+
   await expect(
     page.getByText(train.terms[0].english, { exact: false }),
   ).toBeVisible();
@@ -385,7 +386,7 @@ test("AI-21 guest opens sample without login and caches one consented lookup", a
   await word(page);
   await expect(page.getByText(/30 of 30/)).toBeVisible();
   expect(sent).toBe(0);
-  await page.getByText("Send for one lookup").tap();
+  await page.getByText("Allow and get help").tap();
   await expect(page.getByText("einsteigen")).toBeVisible();
   await close(page);
   await paragraph(page);
@@ -430,4 +431,195 @@ test("AI-27 · empty vocabulary retains cached paragraph tabs", async ({
   await expect(dialog).toContainText(train.translation);
   await expect(dialog).toContainText("29 of 30");
   expect(qa.calls).toHaveLength(1);
+});
+
+test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards and revocation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const passage =
+    "Lina wartete, bis der Regen aufgehört hatte. Dann stieg sie in den Zug ein und drückte ihm die Daumen.";
+  const hint = "Look at “aufgehört hatte” after “bis”.";
+  const strongerHint =
+    "The past perfect (Plusquamperfekt) marks what had happened before Lina boarded.";
+  const translation =
+    "Lina waited until the rain had stopped. Then she got on the train and kept her fingers crossed for him.";
+  const waiting = {
+    ...term(1, "wartete"),
+    lemma: "warten",
+    pos: "verb",
+    english: "to wait",
+    german: "auf etwas warten",
+  };
+  const article = {
+    ...term(3, "der"),
+    pos: "article",
+    english: "the",
+    german: "bestimmter Artikel",
+  };
+  const cards = [
+    waiting,
+    article,
+    term(10, "in"),
+    {
+      ...term(8, "stieg"),
+      lemma: "einsteigen",
+      pos: "verb",
+      english: "to board",
+      parts: [
+        { id: 8, form: "stieg" },
+        { id: 13, form: "ein" },
+      ],
+    },
+    {
+      ...term(15, "drückte"),
+      lemma: "die Daumen drücken",
+      pos: "phrase",
+      english: "to keep one's fingers crossed",
+      parts: [
+        { id: 15, form: "drückte" },
+        { id: 17, form: "die" },
+        { id: 18, form: "Daumen" },
+      ],
+    },
+  ];
+  let sent = 0;
+  await page.route("**/api/help", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { guest: uid } });
+    let answer;
+    if (!req.headers()["x-lesy-action"]) {
+      const q = req.postDataJSON();
+      expect(q.paragraph).toBe(passage);
+      expect(q.paragraph.slice(q.selection.start, q.selection.end)).toBe(
+        sent ? "der" : "wartete",
+      );
+      sent++;
+      answer = {
+        terms: sent === 1 ? cards.filter((t) => t !== article) : [article],
+        hint,
+        strongerHint,
+        translation,
+      };
+    }
+    return route.fulfill({
+      json: {
+        answer,
+        allowance: {
+          code: "ok",
+          remaining: 30 - sent,
+          resetAt: Math.floor(Date.now() / 1000) + 3600,
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem("lesy.help.permission", "other-provider"),
+  );
+  await importBook(page, passage);
+  await expect(page.getByLabel("Dismiss tip")).toBeVisible();
+  await page.locator("#running-title").tap();
+  expect(sent).toBe(0);
+  await word(page, "wartete");
+  const d = page.getByRole("dialog");
+  await expect(d).toContainText("OpenRouter and Parasail");
+  expect(sent).toBe(0);
+  await d.getByText("Allow and get help").tap();
+  await expect(d).toContainText("to wait");
+  await expect(d).toContainText("verb");
+  await expect(d).not.toContainText("auf etwas warten");
+  await close(page);
+  await expect(page.getByLabel("Dismiss tip")).toHaveCount(0);
+  await paragraph(
+    page,
+    page.locator("article p").nth(1).getByText("wartete", { exact: true }),
+  );
+  await expect(d).toContainText("die Daumen drücken");
+  await expect(d.locator(".result strong")).toHaveText([
+    "warten",
+    "einsteigen",
+    "die Daumen drücken",
+  ]);
+  for (const tab of ["Vocabulary", "Hints", "Translation"]) {
+    await d.getByRole("tab", { name: tab }).tap();
+    await expect(d.locator(".original")).toHaveCSS("border-top-width", "1px");
+    await expect(d.locator(".result").last()).toHaveCSS(
+      "border-bottom-width",
+      "0px",
+    );
+    if (tab === "Hints") {
+      await expect(d).toContainText(hint);
+      await d.getByText("Another hint").tap();
+      await expect(d.getByText(strongerHint)).toBeVisible();
+    }
+    if (tab === "Translation")
+      await expect(d.getByText(translation)).toBeVisible();
+    await expect(d).toContainText("29 of 30");
+    await page.screenshot({ path: info.outputPath(tab + ".png") });
+  }
+  await close(page);
+  await page.reload();
+  await page.getByText("Private title").tap();
+  await word(page, "wartete");
+  await expect(d).toContainText("to wait");
+  expect(sent).toBe(1);
+  await close(page);
+  await word(page, "der");
+  await expect(d).toContainText("article");
+  await expect(d).toContainText("28 of 30");
+  expect(sent).toBe(2);
+  await close(page);
+  await page.getByLabel("Lesy library").tap();
+  await page.getByLabel("User", { exact: true }).tap();
+  const top = (await d.boundingBox())!.y;
+  expect(
+    (await d.getByLabel("Close").boundingBox())!.y - top,
+  ).toBeGreaterThanOrEqual(15);
+  await page.screenshot({ path: info.outputPath("user.png") });
+  await d.getByText("Withdraw consent").tap();
+  await expect(d).toContainText("ask before");
+  await d.getByLabel("Close").tap();
+  await page.getByText("Private title").tap();
+  await word(page, "Regen");
+  await expect(d.getByText("Allow and get help")).toBeVisible();
+  expect(sent).toBe(2);
+});
+test("AI-28 · remembered guest failure never resends on tab changes", async ({
+  page,
+}) => {
+  let calls = 0;
+  const quota = {
+    code: "ok",
+    remaining: 30,
+    resetAt: Math.floor(Date.now() / 1000) + 600,
+  };
+  await page.route("**/api/help", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { guest: uid } });
+    if (req.headers()["x-lesy-action"] === "allowance")
+      return route.fulfill({ json: { allowance: quota } });
+    calls++;
+    return route.fulfill({ status: 502, json: { allowance: quota } });
+  });
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "lesy.help.permission",
+      "openrouter-parasail-fp8-intentional-books-v3",
+    ),
+  );
+  await page.getByText("Das letzte Licht", { exact: true }).tap();
+  await page.locator("#running-title").tap();
+  await verb(page).tap();
+  expect(calls).toBe(0);
+  await paragraph(page);
+  const d = page.getByRole("dialog");
+  await expect(d).toContainText("Retry lookup");
+  for (const name of ["Hints", "Translation", "Vocabulary"])
+    await d.getByRole("tab", { name }).tap();
+  await expect(d).toContainText("30 of 30");
+  expect(calls).toBe(1);
+  await close(page);
+  await expect(page.getByLabel("Dismiss tip")).toBeVisible();
 });

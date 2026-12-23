@@ -949,10 +949,13 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
   const body = JSON.parse(provider.body);
   const prompt = body.messages[0].content;
   expect(prompt).toContain("Präteritum");
-  expect(prompt).toContain("Perfekt requires an auxiliary");
+  expect(prompt).toContain("Perfekt requires an auxiliary in the present");
+  expect(prompt).toContain("Plusquamperfekt");
+  expect(prompt).toContain("IN ENGLISH");
   expect(prompt).toContain("anrufen");
   expect(prompt).not.toMatch(/einsteigen|stieg|Zug/);
   const fields = body.response_format.json_schema.schema.properties;
+  expect(fields.focus.required).toContain("pos");
   expect(fields.terms.items.properties.english.description).toContain("gloss");
   expect(fields.strongerHint.description).toContain("together");
   expect((await send(post(q, { "x-lesy-qa": "sample" }), cfg)).ok).toBe(false);

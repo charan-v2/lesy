@@ -38,7 +38,7 @@ Tap the list icon at top right for the full-page **Table of contents**. Close wi
 
 Turn pages with the arrows beside the page count, a horizontal swipe anywhere on the reading surface or the left and right arrow keys. The centered title and chapter line are labels. Tap the list icon for navigation.
 
-Double-tap a word to select that occurrence. Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Keyboard and screen reader users can reach **Paragraph help** and **Word on this page** after the page controls in tab order. Confirm an occurrence with **Word help**. Close with ×, Escape, a backdrop tap or a downward drag on the handle. Guest help needs no Lesy sign-in. Nothing from the book leaves the device until **Send for one lookup**. This sends the current paragraph and, for word help, the selected word to OpenRouter and Parasail. Otherwise the sheet explains that live help is off.
+Double-tap a word to select that occurrence. Hold a paragraph for **Vocabulary**, **Hints** and **Translation**. Keyboard and screen reader users can reach **Paragraph help** and **Word on this page** after the page controls in tab order. Confirm an occurrence with **Word help**. Close with ×, Escape, a backdrop tap or a downward drag on the handle. Guest help needs no Lesy sign-in. The first **Allow and get help** permits this lookup and later deliberate help gestures in sample and imported books on this browser. Only the current paragraph and any selected word are sent to OpenRouter and Parasail. Withdraw permission in **User**. Reading and changing pages do not send any text.
 
 Reading works without a login. IndexedDB keeps extracted book text and progress in this browser on this origin. While a position write is pending, tab storage keeps the word index, percentage and timestamp so an immediate reload can recover them. Clearing site data removes them. Private browsing and storage eviction can limit persistence. No key or external service is required.
 
@@ -48,7 +48,7 @@ See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local r
 
 ## Staging help
 
-Each successful new explanation uses one of 30 daily lookups. The allowance resets at midnight in Berlin. Open **Das letzte Licht**, double-tap *stieg* in *Er stieg in den Zug ein.* and approve once. From a fresh allowance expect 29 left. Close and hold the same paragraph. Check Vocabulary, Hints, Translation and double-tap *ein*. Expect 29 throughout. Try a word outside the saved explanation to see a new consent prompt. Cancel without sending.
+Each successful new explanation uses one of 30 daily lookups. The allowance resets at midnight in Berlin. Open **Das letzte Licht**, double-tap *stieg* in *Er stieg in den Zug ein.* and approve once. From a fresh allowance expect 29 left. Close and hold the same paragraph. Check Vocabulary, Hints, Translation and double-tap *ein*. Expect 29 throughout. An uncovered word requests a new explanation when permission is remembered. Withdraw consent in User before trying another word to see the prompt again. [Dictionary options](docs/DICTIONARY.md) describes future local lookup.
 
 The cache lasts in this browser tab through reloads. Close the tab on shared devices. Closing the tab or clearing browser data can lose cached results. Read the [staging prerequisites](docs/ARCHITECTURE.md#guest-beta) before any real lookup.
 

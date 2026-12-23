@@ -1,4 +1,5 @@
-import { useState, useId, useEffect, type ReactNode } from "react";
+import { allowHelp, permitted, dismissTip } from "./preferences";
+import { useRef, useState, useId, useEffect, type ReactNode } from "react";
 import type { Passage } from "./reader";
 import {
   Account,
@@ -9,6 +10,8 @@ import {
   refresh,
 } from "./account";
 import {
+  vocabulary,
+  paraphrase,
   allowance,
   consent,
   limit,
@@ -33,7 +36,7 @@ function Result({
 }) {
   if (word === null && tab === "Hints")
     return (
-      <div className="result" lang="de">
+      <div className="result" lang="en">
         <p>{answer.hint}</p>
         <details>
           <summary lang="en">Another hint</summary>
@@ -47,19 +50,25 @@ function Result({
         <p>{answer.translation}</p>
       </div>
     );
-  if (word === null && !answer.terms.length)
+  const terms =
+    word === null ? vocabulary(answer.terms) : [termAt(answer, word)!];
+  if (!terms.length)
     return <p>No vocabulary matches. Hints and Translation are available.</p>;
-  const terms = word === null ? answer.terms : [termAt(answer, word)!];
+
   return (
     <>
       {terms.map((t) => (
         <div className="result" key={t.parts[0].id}>
-          <strong lang="de">{t.lemma}</strong>
-          <p lang="de">{t.german}</p>
-          <details>
-            <summary>English</summary>
-            {t.english}
-          </details>
+          <div className="definition">
+            <strong lang="de">{t.lemma}</strong>
+            {t.pos && <small lang="en">{t.pos}</small>}
+          </div>
+          <p lang="en">{t.english}</p>
+          {paraphrase(t) && (
+            <p className="meaning" lang="de">
+              {paraphrase(t)}
+            </p>
+          )}
         </div>
       ))}
     </>
@@ -133,6 +142,33 @@ function Help({
   useEffect(() => {
     void refresh();
   }, []);
+  // This component mounts once per deliberate reader selection. Consume the
+  // gesture once, even if a tab switch, quota update or failed request rerenders it.
+  const guest = !!session && "guest" in session;
+  const remembered = guest && permitted();
+  const automatic = useRef(remembered && !busy);
+  useEffect(() => {
+    if (!automatic.current || !cache || cache.user !== user || !quota) return;
+    automatic.current = false;
+    if (
+      !guest ||
+      !permitted() ||
+      busy ||
+      problem ||
+      error ||
+      quota.code !== "ok" ||
+      !quota.remaining ||
+      oversize ||
+      /[\r\n\u2028\u2029]/.test(q.paragraph)
+    )
+      return;
+    try {
+      target(q);
+    } catch {
+      return;
+    }
+    void send();
+  }, [cache, user, quota, busy, problem, error, guest]);
   if (!session) return <Account />;
   let word: number | null;
   try {
@@ -158,10 +194,13 @@ function Help({
     word === null
       ? answers[0]
       : answers.find((a) => termAt(a, word!) !== undefined);
-  async function send() {
+  async function send(agree = false) {
     if (!session || !cache || answer) return;
+    automatic.current = false;
+    if (guest && !agree && !permitted()) return;
     const finish = begin(session);
     if (!finish) return;
+    if (guest && agree) allowHelp(true);
     report(false);
     try {
       const res = await helpRequest(session, q, {
@@ -180,6 +219,7 @@ function Help({
       }
       const result = validate(q, data.answer);
       if (!finish(meter)) return;
+      dismissTip();
       const updated = [...cache.answers, result];
       try {
         sessionStorage.setItem(cache.key, JSON.stringify(updated));
@@ -225,15 +265,34 @@ function Help({
           {answers.length > 0 && (
             <span>This word isn’t in the saved explanation.</span>
           )}
-          <div>
-            {whole
-              ? "Send this paragraph"
-              : "Send this paragraph and the selected word"}{" "}
-            to OpenRouter and Parasail for one lookup. The rest of the book
-            stays on this device.
-          </div>
-          <button className="primary" onClick={send}>
-            {problem ? "Retry lookup" : "Send for one lookup"}
+          {guest ? (
+            !remembered && (
+              <div>
+                Allow this and future help requests in this browser. When you
+                double-tap, hold or choose help in a sample or imported book,
+                OpenRouter and Parasail receive the current paragraph and any
+                selected word. The rest stays here. Withdraw consent in User.
+              </div>
+            )
+          ) : (
+            <div>
+              {whole
+                ? "Send this paragraph"
+                : "Send this paragraph and the selected word"}{" "}
+              to OpenRouter and Parasail for one lookup. The rest of the book
+              stays on this device.
+            </div>
+          )}
+          <button className="primary" onClick={() => void send(!remembered)}>
+            {guest
+              ? remembered
+                ? problem
+                  ? "Retry lookup"
+                  : "Get help"
+                : "Allow and get help"
+              : problem
+                ? "Retry lookup"
+                : "Send for one lookup"}
           </button>
         </>
       ) : null}

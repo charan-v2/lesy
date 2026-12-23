@@ -31,4 +31,6 @@ Run affected rows for a change and the full matrix before release. Record pass, 
 
 Adapted from [Spec Kit’s quickstart](https://github.github.com/spec-kit/quickstart.html), [cross-artifact consistency checks](https://github.com/github/spec-kit/blob/main/docs/reference/agentic-sdd.md) and [Playwright’s user-visible testing guidance](https://playwright.dev/docs/best-practices).
 
-AI-21 guest gate: verify protected alias, no Lesy login, denied tampered cookies, shared-network and parallel limits, import and local reading. For authorized live QA use the original sample only. Record before/after ledger and verify one word lookup, cached paragraph tabs and unchanged allowance across views. Keep production off pending review.
+AI-21 guest gate: verify protected alias, no Lesy login, denied tampered cookies, shared-network and parallel limits, import and local reading. For authorized live QA use only original samples or original QA imports. Record before/after ledger and verify one word lookup, cached paragraph tabs and unchanged allowance across views. Keep production off pending review.
+
+AI-28–30 · Use an original multi-sentence import. Check fresh consent, remember/reload, withdrawal, provider change, no background sends and no retry on failure. Verify the allowance across all tabs, English clues, event order, selective vocabulary, direct function words and full translation. Capture the User inset and single Original paragraph divider on a phone-sized viewport. Distinguish local fixtures from paid model evidence.

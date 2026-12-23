@@ -1,3 +1,4 @@
+import { allowHelp, permitted, dismissTip } from "./preferences";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient, Session } from "@supabase/auth-js";
 import { allowance, type Allowance } from "./help";
@@ -156,6 +157,44 @@ export async function configure(qa = false) {
     /* Local reading needs no session. */
   }
 }
+function Privacy() {
+  const [enabled, setEnabled] = useState(permitted);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const sync = () => setEnabled(permitted());
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  return (
+    <>
+      <p>
+        A 30-day cookie tracks this browser’s allowance. Shared networks have
+        hourly limits. Saved help stays in this tab.
+      </p>
+      <p>
+        For new help, OpenRouter and Parasail receive the current paragraph and
+        any selected word from a sample or imported book. The rest stays here.
+      </p>
+      {enabled ? (
+        <button
+          onClick={() => {
+            setFailed(!allowHelp(false));
+            setEnabled(permitted());
+          }}
+        >
+          Withdraw consent
+        </button>
+      ) : (
+        <small>We’ll ask before sending a new lookup.</small>
+      )}
+      {failed && (
+        <p role="alert">
+          Couldn’t update this browser’s preference. Check site storage.
+        </p>
+      )}
+    </>
+  );
+}
 export function Account({ children }: { children?: React.ReactNode }) {
   const { auth, session, quota, error } = useAccount();
   const [email, setEmail] = useState(""),
@@ -186,12 +225,7 @@ export function Account({ children }: { children?: React.ReactNode }) {
         ) : !quota ? (
           <div role="status">Checking allowance…</div>
         ) : null}
-        {children ?? (
-          <p>
-            A 30-day cookie tracks this browser’s allowance. Shared networks
-            have hourly limits. Saved help stays in this tab.
-          </p>
-        )}
+        {children ?? <Privacy />}
       </div>
     );
   if (!auth) return <div className="notice">Live help isn’t enabled here.</div>;
@@ -365,6 +399,7 @@ export function User() {
       </button>
       <dialog
         ref={dialog}
+        className="user-sheet"
         aria-label="Reading account"
         onClose={() => setOpen(false)}
       >
@@ -391,15 +426,14 @@ export function Tip() {
     }
   });
   useEffect(() => {
-    if (auth || session)
-      try {
-        localStorage.setItem("lesy.tip", "1");
-      } catch {}
-  }, [auth, session]);
+    const done = () => hide(true);
+    window.addEventListener("lesy-tip-dismissed", done);
+    return () => window.removeEventListener("lesy-tip-dismissed", done);
+  }, []);
   return (auth || session) && !seen ? (
     <div className="tip">
       Double-tap a word or hold a paragraph for help.
-      <button aria-label="Dismiss tip" onClick={() => hide(true)}>
+      <button aria-label="Dismiss tip" onClick={dismissTip}>
         ×
       </button>
     </div>

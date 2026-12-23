@@ -29,6 +29,11 @@ export function target(q: Query) {
 // Ask for numbered surface forms rather than model-calculated character offsets.
 const term = z.strictObject({
   lemma: z.string(),
+  pos: z
+    .string()
+    .max(32)
+    .regex(/^[A-Za-z -]+$/)
+    .optional(),
   german: z.string(),
   english: z.string(),
   parts: z.array(
@@ -48,7 +53,7 @@ export const allowance = z.object({
   code: z.enum(["ok", "personal", "shared", "busy", "duplicate", "network"]),
 });
 export type Allowance = z.infer<typeof allowance>;
-export const consent = "openrouter-parasail-fp8-paragraph-v2";
+export const consent = "openrouter-parasail-fp8-intentional-books-v3";
 export class InvalidAnswer extends Error {
   readonly code:
     | "text"
@@ -121,4 +126,51 @@ export function validate(q: Query, raw: unknown) {
   )
     throw new InvalidAnswer("hints");
   return result;
+}
+
+const filler = new Set(
+  "der die das den dem des ein eine einer eines einem einen ich du er sie es wir ihr mich dich uns euch sich man mir dir ihm ihnen mein dein sein seine seiner meine deine diese dieser dieses diesen diesem jene jener wer was in im ins auf aus bei durch für mit nach ohne um von vom vor zu zur zum am an ans ab als aufs beim fürs übers bis über unter hinter neben zwischen gegen seit und oder aber doch denn sondern ob obwohl bevor nachdem während weil wenn dass dann auch so wie da ist sind war waren hat hatte haben wird werden".split(
+    " ",
+  ),
+);
+export function vocabulary(terms: Answer["terms"]) {
+  const seen = new Set<string>();
+  return terms.filter((t) => {
+    const lemma = t.lemma.trim().toLocaleLowerCase("de");
+    const grammatical =
+      /^(article|preposition|pronoun|conjunction|determiner|definite article|indefinite article)$/i.test(
+        t.pos ?? "",
+      );
+    if (
+      t.parts.length === 1 &&
+      (grammatical ||
+        filler.has(lemma) ||
+        (filler.has(t.parts[0].form.toLocaleLowerCase("de")) &&
+          t.pos !== "phrase"))
+    )
+      return false;
+    const key =
+      lemma +
+      "|" +
+      t.english
+        .toLowerCase()
+        .replace(/^to /, "")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+export function paraphrase(t: Answer["terms"][number]) {
+  const head = t.lemma
+    .toLocaleLowerCase("de")
+    .replace(/^(der|die|das) /, "")
+    .trim();
+  const meaning = t.german.toLocaleLowerCase("de");
+  return [head, ...t.parts.map((p) => p.form.toLocaleLowerCase("de"))].some(
+    (w) => w.length > 2 && meaning.split(/[^\p{L}]+/u).includes(w),
+  )
+    ? ""
+    : t.german;
 }

@@ -23,3 +23,7 @@ The signed-in operator verified one synthetic sentence at 00:31 UTC on commit `c
 The fifth and final QA ticket settled at $0.000138. Six failed attempts across the entire pilot retained $1.34 in holds and three successes settled at $0.000292 total. The ledger therefore commits $1.340292 of $2. Holds are conservative accounting. Use key metadata for actual spend. The application recorded no raw prompts or completions in logs. All five QA tickets are spent. Do not rerun this campaign.
 
 This is one live case using a dedicated test login. Friend email OTP, private EPUB assistance, broader German quality and physical iPhone behavior remain unverified. Before wider access, review the result, verify a supported mail sender and OTP delivery, test consent and account isolation with permitted material, and review the privacy and budget settings. Keep reader AI disabled pending release approval.
+
+## Guest review
+
+Use the original passage in tests/ai.spec.ts (AI-28). Verify English hints quote *aufgehört hatte* without translating the paragraph. The rain stopped before the later events. If named, the tense is Plusquamperfekt. *Wartete* should give *warten*, verb, *to wait*, without a circular definition. The idiom *die Daumen drücken* and separated *stieg … ein* are useful. Standalone *der* and *in* belong only in direct lookups. Translation must retain both sentences. This rubric requires human judgment. Fixtures test presentation, not generation quality.

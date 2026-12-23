@@ -638,8 +638,8 @@ dialog.contents-page {
   background: #215947;
   color: white;
 }
-.result {
-  border-bottom: 1px solid #dedfd6;
+.result + .result {
+  border-top: 1px solid #dedfd6;
 }
 .result p {
   font-size: 18px;
@@ -654,4 +654,29 @@ dialog.contents-page {
   font-size: 14px;
   padding-left: 14px;
   border-radius: 14px;
+}
+
+.user-sheet[open] > div {
+  padding-top: max(16px, env(safe-area-inset-top));
+}
+.user-sheet .access p {
+  margin: 0;
+}
+.result .definition {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.result .definition small {
+  font-size: 15px;
+  font-weight: 400;
+}
+.result .meaning {
+  font-size: 16px;
+  color: #52665b;
+}
+.user-sheet header button {
+  font-size: 24px;
+  line-height: 1;
 }
