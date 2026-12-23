@@ -13,8 +13,13 @@ import { credit, routeStatus } from "./provider.ts";
 export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   if (
     env.VERCEL !== "1" ||
-    env.VERCEL_ENV !== "preview" ||
-    env.VERCEL_GIT_COMMIT_REF !== "staging"
+    !(
+      (env.VERCEL_ENV === "preview" &&
+        env.VERCEL_GIT_COMMIT_REF === "staging") ||
+      (env.VERCEL_ENV === "production" &&
+        env.VERCEL_GIT_COMMIT_REF === "main" &&
+        guestMode(env))
+    )
   )
     return;
   const key = env.OPENROUTER_API_KEY;
@@ -51,13 +56,17 @@ if (import.meta.main) {
       /^https:\/\/([a-z0-9]+)\.supabase\.co$/,
     )?.[1];
     if (ref && process.env.LESY_DATABASE_URL) {
+      const role =
+        process.env.VERCEL_ENV === "production"
+          ? "lesy_meter_prod"
+          : "lesy_meter";
       const response = await withDatabase(
         process.env.LESY_DATABASE_URL,
         ref,
         async (db) => {
           const probe = await db.query(
-            "select current_user='lesy_meter' as restricted, lesy_meter.lookup($1,'status',null,null) as meter",
-            [crypto.randomUUID()],
+            "select current_user=$2 as restricted, lesy_meter.lookup($1,'status',null,null) as meter",
+            [crypto.randomUUID(), role],
           );
           const row = probe.rows[0];
           const meter = row.meter as {
@@ -111,6 +120,7 @@ if (import.meta.main) {
           });
         },
         (kind) => console.info("Lesy connection stage", kind),
+        role,
       );
       console.info(
         "Lesy database",

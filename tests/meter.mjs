@@ -65,6 +65,23 @@ try {
   );
   const first = workers[0];
   await admin.query(await readFile("server/guest.sql", "utf8"));
+  await admin.query(await readFile("server/guest-production.sql", "utf8"));
+  const production = await connect();
+  await production.query("set role lesy_meter_prod");
+  assert.equal(
+    (await production.query("select length(lesy_meter.network_key()) as n"))
+      .rows[0].n,
+    72,
+  );
+  assert.equal(
+    (await call(production, crypto.randomUUID(), "status")).remaining,
+    30,
+  );
+  await assert.rejects(
+    production.query("select * from lesy_meter.pool"),
+    /permission denied/,
+  );
+  console.log("AI-31 production role has guest functions but no table access");
   const net = "a".repeat(64);
   const guest = async (c, hash, action, id = null) =>
     (

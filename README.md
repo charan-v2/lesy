@@ -9,7 +9,7 @@ Lesy is a prototype mobile-first EPUB reader for learners of German.
 - `staging` is the development and QA branch. Keep `main` for reviewed releases. Test the latest staging build before opening or merging a release PR to `main`.
 - Use the stable, protected Vercel Git branch URL for routine testing. It updates to the latest successful staging deployment. Vercel still generates a separate URL for each commit; use that URL or the deployment dashboard only when verifying an exact build or isolating browser data. See [Vercel's URL guide](https://vercel.com/docs/deployments/generated-urls).
 - Browser-local EPUBs and progress belong to the exact site origin. Keep using the staging branch URL if you want the same test shelf across builds. Moving from an old preview URL to staging does not move its shelf.
-- Keep deployment protection enabled. Use repository-owned practice EPUBs for QA, never a user's private EPUB. Every build serves the same reader. Guest lookups require the protected staging branch. No production changes are made by a staging push.
+- Keep deployment protection enabled. Use repository-owned practice EPUBs for QA, never a user's private EPUB. Every build serves the same reader. Guest lookups are available on the protected staging branch and explicitly enabled canonical production deployment. No production changes are made by a staging push.
 
 ## Start reading
 
@@ -20,7 +20,7 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. In **Library**, tap [Das letzte Licht](public/sample.epub) or **Zwei Märchen** under **Samples**. The **+** beside **Imported books** opens the EPUB file picker. On guest staging, **User** shows the browser allowance.
+Open the local address printed by Vite. In **Library**, tap [Das letzte Licht](public/sample.epub) or **Zwei Märchen** under **Samples**. The **+** beside **Imported books** opens the EPUB file picker. In the guest beta, **User** shows AI reading help, browser allowance and consent controls, with details under **Privacy & data**.
 
 Tap **Lesy** to return. Each row shows progress from the saved word, reaching 100% on the final page. Reopening a book restores the page containing that word, even after reflow. Opening a sample never adds a library import. An exact copy made by the old practice shortcut shares one visible sample row with the latest place. Its stored copy stays intact. Different texts with the same title keep separate rows.
 
@@ -46,7 +46,7 @@ The adapter extracts prose from UTF-8 XHTML in spine order. Lesy honors explicit
 
 See the [engine evaluation](docs/ENGINE-FIT.md) for the import fixtures, local renderer results and migration constraints. XHTML 1.x support includes Latin-1 and common typographic character names with a standard public doctype. Lesy does not load external DTDs.
 
-## Staging help
+## Guest help
 
 Each successful new explanation uses one of 30 daily lookups. The allowance resets at midnight in Berlin. Open **Das letzte Licht**, double-tap *stieg* in *Er stieg in den Zug ein.* and approve once. From a fresh allowance expect 29 left. Close and hold the same paragraph. Check Vocabulary, Hints, Translation and double-tap *ein*. Expect 29 throughout. An uncovered word requests a new explanation when permission is remembered. Withdraw consent in User before trying another word to see the prompt again. [Dictionary options](docs/DICTIONARY.md) describes future local lookup.
 

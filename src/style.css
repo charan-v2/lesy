@@ -680,3 +680,13 @@ dialog.contents-page {
   font-size: 24px;
   line-height: 1;
 }
+
+.privacy-details summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+  color: #215947;
+}
+.user-sheet .privacy-details p + p {
+  margin-top: 12px;
+}

@@ -576,8 +576,16 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
   expect(
     (await d.getByLabel("Close").boundingBox())!.y - top,
   ).toBeGreaterThanOrEqual(15);
+  await expect(d.getByText("AI reading help", { exact: true })).toBeVisible();
+  await expect(d.getByText("AI help is on")).toBeVisible();
+  await expect(d.getByText(/30-day cookie/)).toBeHidden();
+  await d.getByText("Privacy & data", { exact: true }).tap();
+  await expect(d.getByText(/30-day cookie/)).toBeVisible();
+  await expect(d.getByText(/OpenRouter and Parasail/)).toBeVisible();
+  await d.getByText("Privacy & data", { exact: true }).tap();
   await page.screenshot({ path: info.outputPath("user.png") });
   await d.getByText("Withdraw consent").tap();
+  await expect(d.getByText("AI help is off")).toBeVisible();
   await expect(d).toContainText("ask before");
   await d.getByLabel("Close").tap();
   await page.getByText("Private title").tap();

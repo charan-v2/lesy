@@ -7,7 +7,9 @@ const cookie = "__Host-lesy";
 export function guestMode(env: NodeJS.ProcessEnv) {
   return (
     env.LESY_GUEST_BETA === "parasail-zdr-v1" &&
-    env.LESY_SMOKE_OPERATOR === "enroll" &&
+    (env.VERCEL_ENV === "production"
+      ? !env.LESY_SMOKE_OPERATOR
+      : env.LESY_SMOKE_OPERATOR === "enroll") &&
     !env.LESY_QA_OPERATOR_UUID &&
     !env.LESY_MODEL_OPERATOR_UUID &&
     !env.LESY_FINAL_OPERATOR_UUID &&

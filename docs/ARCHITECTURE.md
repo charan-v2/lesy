@@ -65,7 +65,7 @@ Only [ticket five](../server/quality-v4.sql) may run at `/?operator=quality-v4`.
 
 ## Guest beta
 
-AI-21 supersedes the historical email and operator paths. Apply [guest.sql](../server/guest.sql) once to the dedicated staging ledger. Keep previous activation flags off and enrollment inert. Only staging Preview uses LESY_GUEST_BETA=parasail-zdr-v1. Clear that setting and redeploy to disable guest access. Vercel protection stays on.
+AI-21 supersedes the historical email and operator paths. Apply [guest.sql](../server/guest.sql) once to the dedicated staging ledger. Keep previous activation flags off and enrollment inert. Staging Preview and the approved canonical production URL use LESY_GUEST_BETA=parasail-zdr-v1. Production requires Vercel production on main, exact origin https://lesy-six.vercel.app, and every historical operator and email flag unset. Both use the same dedicated ledger and non-renewing key. Production uses a distinct restricted database role from [guest-production.sql](../server/guest-production.sql), assigned its own server-only login secret and only the three guest runtime functions; it has no direct table grants. Never place passwords in the migration or client bundle. Clear the setting in either environment and redeploy to disable guest access there. Staging protection stays on.
 
 The 30-day opaque browser cookie has 256 random bits, Secure, HttpOnly, SameSite Strict and host scope. PostgreSQL stores a digest and random account ID. The ID scopes tab cache and cannot authorize a request by itself. Clearing cookies creates a new allowance, so this is per browser, not per human. Web Locks serialize initialization where supported. Mismatched tabs must reload.
 

@@ -12,6 +12,7 @@ export async function withDatabase(
   project: string,
   run: (db: Database) => Promise<Response>,
   diagnose?: (kind: string) => void,
+  role: "lesy_meter" | "lesy_meter_prod" = "lesy_meter",
 ) {
   let client: Client | undefined;
   try {
@@ -24,12 +25,12 @@ export async function withDatabase(
         !["?sslmode=require", "?sslmode=verify-full"].includes(url.search)) ||
       url.hash ||
       url.pathname !== "/postgres" ||
-      url.username !== "lesy_meter." + project ||
+      url.username !== role + "." + project ||
       !/^[a-z_]+\.[a-z0-9]+$/.test(url.username) ||
       !url.password
     ) {
       diagnose?.(
-        url.username !== "lesy_meter." + project
+        url.username !== role + "." + project
           ? "role-or-project"
           : "connection-format",
       );

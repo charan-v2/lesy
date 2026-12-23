@@ -167,14 +167,7 @@ function Privacy() {
   }, []);
   return (
     <>
-      <p>
-        A 30-day cookie tracks this browser’s allowance. Shared networks have
-        hourly limits. Saved help stays in this tab.
-      </p>
-      <p>
-        For new help, OpenRouter and Parasail receive the current paragraph and
-        any selected word from a sample or imported book. The rest stays here.
-      </p>
+      <p>AI help is {enabled ? "on" : "off"}</p>
       {enabled ? (
         <button
           onClick={() => {
@@ -187,6 +180,18 @@ function Privacy() {
       ) : (
         <small>We’ll ask before sending a new lookup.</small>
       )}
+      <details className="privacy-details">
+        <summary>Privacy &amp; data</summary>
+        <p>
+          A 30-day cookie tracks this browser’s allowance. Shared networks have
+          hourly limits. Saved help stays in this tab.
+        </p>
+        <p>
+          For new help, OpenRouter and Parasail receive the current paragraph
+          and any selected word from a sample or imported book. The rest stays
+          here.
+        </p>
+      </details>
       {failed && (
         <p role="alert">
           Couldn’t update this browser’s preference. Check site storage.
@@ -215,6 +220,7 @@ export function Account({ children }: { children?: React.ReactNode }) {
   if (session && "guest" in session)
     return (
       <div className="access">
+        {!children && <strong>AI reading help</strong>}
         {quota && (
           <small>
             {quota.remaining} of 30 left · Resets at midnight in Berlin

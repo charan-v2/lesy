@@ -51,15 +51,19 @@ export async function serve(
   try {
     const url = new URL(req.url);
     const host = env.VERCEL_BRANCH_URL;
-    if (
-      env.VERCEL !== "1" ||
-      env.VERCEL_ENV !== "preview" ||
-      env.VERCEL_GIT_COMMIT_REF !== "staging" ||
-      !host ||
-      !/^lesy-git-staging-[a-z0-9-]+\.vercel\.app$/.test(host) ||
-      url.origin !== "https://" + host
-    )
-      return fail(404);
+    const staging =
+      env.VERCEL_ENV === "preview" &&
+      env.VERCEL_GIT_COMMIT_REF === "staging" &&
+      !!host &&
+      /^lesy-git-staging-[a-z0-9-]+\.vercel\.app$/.test(host) &&
+      url.origin === "https://" + host;
+    const production =
+      env.VERCEL_ENV === "production" &&
+      env.VERCEL_GIT_COMMIT_REF === "main" &&
+      url.origin === "https://lesy-six.vercel.app" &&
+      guestMode(env);
+    if (env.VERCEL !== "1" || (!staging && !production)) return fail(404);
+    const role = production ? "lesy_meter_prod" : "lesy_meter";
     const authUrl = env.SUPABASE_URL,
       publicKey = env.SUPABASE_PUBLISHABLE_KEY,
       key = env.OPENROUTER_API_KEY;
@@ -89,6 +93,8 @@ export async function serve(
             const result = await guestSession(req, db);
             return result instanceof Response ? result : fail(503);
           },
+          undefined,
+          role,
         );
       }
     }
@@ -343,6 +349,8 @@ export async function serve(
           answer: result.answer,
         });
       },
+      undefined,
+      role,
     );
   } catch {
     return fail(503);

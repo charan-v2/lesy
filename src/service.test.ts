@@ -1163,6 +1163,55 @@ it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", as
   }
 });
 
+it("AI-31 · only the explicitly enabled canonical main production guest may dispatch", async () => {
+  const { send, calls, provider } = harness();
+  const productionOrigin = "https://lesy-six.vercel.app";
+  const config = {
+    ...env,
+    VERCEL_ENV: "production",
+    VERCEL_GIT_COMMIT_REF: "main",
+    LESY_SMOKE_OPERATOR: "",
+    LESY_ROUTE_APPROVAL: "",
+    LESY_EMAIL_OTP: "",
+    LESY_GUEST_BETA: "parasail-zdr-v1",
+  };
+  const lookup = (address = productionOrigin) => {
+    const req = new Request(
+      address + "/api/help",
+      post(q, {
+        "x-vercel-forwarded-for": "192.0.2.4",
+        "x-lesy-browser": actor,
+        cookie: "__Host-lesy=" + "a".repeat(43),
+      }),
+    );
+    req.headers.delete("authorization");
+    req.headers.set("origin", address);
+    return req;
+  };
+  for (const override of [
+    { LESY_GUEST_BETA: "" },
+    { VERCEL: "" },
+    { VERCEL_GIT_COMMIT_REF: "staging" },
+    { VERCEL_ENV: "preview" },
+    { LESY_SMOKE_OPERATOR: "enroll" },
+    { LESY_EMAIL_OTP: "verified" },
+    { LESY_QA_OPERATOR_UUID: actor },
+  ]) {
+    expect((await send(lookup(), { ...config, ...override })).status).toBe(404);
+  }
+  expect((await send(lookup(origin), config)).status).toBe(404);
+  expect((await send(lookup("https://example.com"), config)).status).toBe(404);
+  const old = lookup();
+  old.headers.delete("x-lesy-consent");
+  expect((await send(old, config)).status).toBe(403);
+  provider.code = "network";
+  expect((await send(lookup(), config)).status).toBe(429);
+  expect(calls).not.toContain("dispatch");
+  provider.code = "ok";
+  expect((await send(lookup(), config)).status).toBe(200);
+  expect(calls.slice(-3)).toEqual(["guest-reserve", "dispatch", "success"]);
+});
+
 it("AI-22 AI-26 · joined participle stays on its exact occurrence even with a later preposition", async () => {
   const { send, provider } = harness();
   const paragraph =
