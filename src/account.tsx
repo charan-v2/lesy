@@ -9,6 +9,7 @@ type State = {
   busy?: boolean;
   error?: boolean;
 };
+let qaSession = false;
 let state: State = {};
 const listeners = new Set<() => void>();
 function change(next: State) {
@@ -47,6 +48,7 @@ export async function helpRequest(
   return fetch("/api/help", {
     method: "POST",
     headers: {
+      ...(qaSession ? { "x-lesy-qa": "sample" } : {}),
       authorization: "Bearer " + session.access_token,
       "content-type": "application/json",
       ...headers,
@@ -86,14 +88,17 @@ export function begin(session: Session) {
     return true;
   };
 }
-export async function configure() {
+export async function configure(qa = false) {
+  qaSession = qa;
   try {
     const response = await fetch("/api/help", {
+      headers: qa ? { "x-lesy-qa": "sample" } : {},
       cache: "no-store",
       redirect: "error",
     });
     if (!response.ok) return;
-    const { authUrl, publicKey } = await response.json();
+    const { authUrl, publicKey, password } = await response.json();
+    if (qa && password !== true) return;
     if (
       !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl) ||
       !publicKey.startsWith("sb_publishable_")
@@ -103,11 +108,11 @@ export async function configure() {
     const auth = new AuthClient({
       url: authUrl + "/auth/v1",
       headers: { apikey: publicKey },
-      storageKey: "lesy.session",
-      storage: sessionStorage,
+      storageKey: qa ? "lesy.qa" : "lesy.session",
+      storage: qa ? undefined : sessionStorage,
       detectSessionInUrl: false,
-      persistSession: true,
-      autoRefreshToken: true,
+      persistSession: !qa,
+      autoRefreshToken: !qa,
       fetch: (url, init) =>
         fetch(url, {
           ...init,
@@ -260,7 +265,11 @@ export function Account({ children }: { children?: React.ReactNode }) {
         <div role="status">Checking allowance…</div>
       ) : null}
       {children === undefined && quota?.code === "shared" && (
-        <aside role="alert">The shared reading budget is used up.</aside>
+        <aside role="alert">
+          {qaSession
+            ? "This QA session cannot make further requests."
+            : "The shared reading budget is used up."}
+        </aside>
       )}
       {children === undefined && quota?.remaining === 0 && (
         <aside role="alert">You’ve used today’s 30 lookups.</aside>

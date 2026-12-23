@@ -172,12 +172,26 @@ export class GenerationFailure extends Error {
     this.completion = completion;
   }
 }
-export async function generate(q: Query, key: string, transport: typeof fetch) {
+export async function generate(
+  q: Query,
+  key: string,
+  transport: typeof fetch,
+  qa = false,
+) {
   let stage = "input";
   try {
     const selected = target(q);
     stage = "transport";
-    const res = await transport(base + "chat/completions", {
+    const post: typeof fetch = async (url, init) => {
+      if (
+        qa &&
+        (typeof init?.body !== "string" ||
+          new TextEncoder().encode(init.body).length > 4096)
+      )
+        throw new GenerationFailure("input-size");
+      return transport(url, init);
+    };
+    const res = await post(base + "chat/completions", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + key,

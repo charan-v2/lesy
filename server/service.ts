@@ -1,4 +1,5 @@
 import {
+  qaOwner,
   recoveryTicket,
   schemaRecovery,
   finalOwner,
@@ -6,6 +7,7 @@ import {
   finalSample,
   finalBudget,
 } from "./recovery.ts";
+import { qaPassage, qaSelection } from "../src/operatorIdentity.ts";
 import { z } from "zod";
 import { allowance, consent, request, target } from "../src/help.ts";
 import {
@@ -22,14 +24,16 @@ const json = (data: unknown, status = 200) =>
   Response.json(data, { headers, status });
 type Run = typeof withDatabase;
 const state = allowance.extend({ pristine: z.boolean() });
-function ledger(db: Database, actor: string) {
+function ledger(db: Database, actor: string, qa = false) {
   return async (
     event: "status" | "reserve" | "failed" | "success",
     id: string | null = null,
     cost: number | null = null,
   ) => {
     const r = await db.query(
-      "select lesy_meter.lookup($1,$2,$3,$4) as result",
+      qa
+        ? "select lesy_meter.qa($1,$2,$3,$4) as result"
+        : "select lesy_meter.lookup($1,$2,$3,$4) as result",
       [actor, event, id, cost === null ? null : String(cost)],
     );
     return state.parse(r.rows[0]?.result);
@@ -189,11 +193,15 @@ export async function serve(
         },
       );
     }
+    const qa = req.headers.get("x-lesy-qa") === "sample";
+    const qaId = qaOwner(env);
+    if (qa && (!qaId || !z.uuid().safeParse(qaId).success)) return fail(403);
     const emailReady = env.LESY_EMAIL_OTP === "verified";
     const approved =
       env.LESY_ROUTE_APPROVAL === "nebius-fp8-zdr-only-no-logging-v1";
-    if (url.search || !emailReady) return fail(503);
-    if (req.method === "GET") return json({ authUrl, publicKey });
+    if (url.search || (!qa && !emailReady)) return fail(503);
+    if (req.method === "GET")
+      return json({ authUrl, publicKey, ...(qa ? { password: true } : {}) });
     if (req.method !== "POST") return fail(405);
     if (
       req.headers.get("origin") !== url.origin ||
@@ -213,8 +221,16 @@ export async function serve(
         !z.uuid().safeParse(id).success)
     )
       return fail(403);
-    if (!env.LESY_DATABASE_URL || !key || !approved) return fail(503);
-    const actor = await identify(authUrl, publicKey, bearer[1], transport);
+    if (!env.LESY_DATABASE_URL || !key || (!qa && !approved)) return fail(503);
+    const actor = await identify(
+      authUrl,
+      publicKey,
+      bearer[1],
+      transport,
+      qa ? qaId : undefined,
+      qa ? "qa" : false,
+    );
+    if (qa && actor !== qaId) return fail(403);
     if (!z.uuid().safeParse(actor).success || !actor) return fail(401);
     const q = await (async () => {
       if (status) return null;
@@ -227,12 +243,20 @@ export async function serve(
         return null;
       }
     })();
+    if (
+      qa &&
+      !status &&
+      (q?.paragraph !== qaPassage.text ||
+        q.selection?.start !== qaSelection.start ||
+        q.selection.end !== qaSelection.end)
+    )
+      return fail(403);
     if (!status && !q) return fail(400);
     return await run(
       env.LESY_DATABASE_URL,
       new URL(authUrl).hostname.split(".")[0],
       async (db) => {
-        const account = ledger(db, actor);
+        const account = ledger(db, actor, qa);
         const current = await account("status");
         if (status || current.code !== "ok")
           return json(
@@ -248,7 +272,9 @@ export async function serve(
           );
         if (
           (current.pristine && !cap.pristine) ||
-          !(await eligible(key, transport))
+          !(qa
+            ? (await routeStatus(key, transport)).sampleReady
+            : await eligible(key, transport))
         )
           return fail(503);
         const held = await account("reserve", id);
@@ -256,8 +282,14 @@ export async function serve(
           return json({ allowance: allowance.parse(held) }, 429);
         let result;
         try {
-          result = await generate(q, key, transport);
-        } catch {
+          result = await generate(q, key, transport, qa);
+          if (qa && result.micros > 30000) throw new GenerationFailure("cost");
+        } catch (error) {
+          if (qa)
+            console.warn(
+              "Lesy QA failure",
+              error instanceof GenerationFailure ? error.stage : "unknown",
+            );
           const meter = await account("failed", id);
           return json({ allowance: allowance.parse(meter) }, 502);
         }

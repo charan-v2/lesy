@@ -23,7 +23,7 @@ const train = {
   strongerHint: "Die Vorsilbe steht am Ende.",
   translation: "He got on the train.",
 };
-async function setup(page: Page) {
+async function setup(page: Page, qa = false) {
   const calls: unknown[] = [];
   let remaining = 30,
     shared = false,
@@ -39,6 +39,20 @@ async function setup(page: Page) {
   await page.route("https://test.supabase.co/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const user = { email: "local@example.invalid", id: account };
+    if (qa && path.endsWith("/token")) {
+      expect(route.request().postDataJSON().email).toBe(
+        "lesy-qa@example.invalid",
+      );
+      return route.fulfill({
+        json: {
+          access_token: "test-only",
+          refresh_token: "fixture",
+          expires_in: 3600,
+          token_type: "bearer",
+          user,
+        },
+      });
+    }
     if (path.endsWith("/verify")) {
       if (route.request().postDataJSON().token !== "12345678")
         return route.fulfill({ status: 403, json: { message: "invalid" } });
@@ -58,11 +72,13 @@ async function setup(page: Page) {
   });
   await page.route("**/api/help", async (route) => {
     const req = route.request();
+    if (qa) expect(req.headers()["x-lesy-qa"]).toBe("sample");
     if (req.method() === "GET")
       return route.fulfill({
         json: {
           authUrl: "https://test.supabase.co",
           publicKey: "sb_publishable_fixture",
+          password: qa,
         },
       });
     expect(req.headers().authorization).toBe("Bearer test-only");
@@ -92,8 +108,8 @@ async function setup(page: Page) {
       },
     });
   });
-  await page.goto("/");
-  await expect(page.getByLabel("User", { exact: true })).toBeEnabled();
+  await page.goto(qa ? "/?operator=qa" : "/");
+  if (!qa) await expect(page.getByLabel("User", { exact: true })).toBeEnabled();
   return {
     calls,
     stop: () => {
@@ -290,4 +306,31 @@ test("AI-4 AI-5 · a new word needs consent, shared limit preserves cached resul
   await word(page);
   await expect(dialog).toContainText("einsteigen");
   expect(qa.calls).toHaveLength(2);
+});
+test("AI-16 · protected sample reuses reader tabs, source occurrence and cache", async ({
+  page,
+}) => {
+  const { calls } = await setup(page, true);
+  await page.getByLabel("Operator password").fill("temporary");
+  await page.getByText("Sign in for sample").click();
+  await expect(page.getByText("Send for one lookup")).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await page.getByText("Send for one lookup").click();
+  await expect(page.getByText("einsteigen")).toBeVisible();
+  await expect(page.getByText(/29 of 30/).first()).toBeVisible();
+  await page.getByText("Show paragraph").click();
+  await expect(page.getByText("einsteigen")).toBeVisible();
+  await page.getByRole("tab", { name: "Hints" }).click();
+  await expect(page.getByText(train.hint)).toBeVisible();
+  await page.getByText("Another hint").click();
+  await expect(page.getByText(train.strongerHint)).toBeVisible();
+  await page.getByRole("tab", { name: "Translation" }).click();
+  await expect(page.getByText(train.translation)).toBeVisible();
+  await page.getByText("Show word").click();
+  await expect(page.getByText("einsteigen")).toBeVisible();
+  expect(calls).toEqual([
+    { paragraph: "Er stieg in den Zug ein.", selection: { start: 3, end: 8 } },
+  ]);
+  await page.getByText("Sign out").click();
+  await expect(page.getByLabel("Operator password")).toBeVisible();
 });

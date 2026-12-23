@@ -1,4 +1,5 @@
 import {
+  qaOwner,
   schemaRecovery,
   finalOwner,
   finalSample,
@@ -21,6 +22,7 @@ export async function check(env: NodeJS.ProcessEnv, transport: typeof fetch) {
   const route = await routeStatus(key, transport).catch(() => null);
   return {
     enrollmentOnly:
+      !env.LESY_QA_OPERATOR_UUID &&
       !env.LESY_FINAL_OPERATOR_UUID &&
       !env.LESY_MODEL_OPERATOR_UUID &&
       env.LESY_SMOKE_OPERATOR === "enroll" &&
@@ -77,7 +79,19 @@ if (import.meta.main) {
             result.keyUsageMicros === 2454 &&
             result.finalBudgetReady === true &&
             (await finalSample(db, id, false));
+          const qa = qaOwner(process.env);
+          const qaReady =
+            !!qa &&
+            result.sampleReady === true &&
+            (result.keyRemainingMicros ?? 0) >= 320000 &&
+            (
+              await db.query(
+                "select lesy_meter.qa($1,'status',null,null)->>'code' as code",
+                [qa],
+              )
+            ).rows[0]?.code === "ok";
           return Response.json({
+            qaReady,
             finalReady,
             recoveryReady,
             restricted: row.restricted === true,

@@ -215,6 +215,63 @@ try {
   assert.equal(await permit(first), false);
   assert.equal(await spent(), 1280000);
   console.log("AI-14 passed: three prior holds, one of eight, no replay");
+  const qaUser = crypto.randomUUID();
+  await admin.query(
+    "insert into auth.users values($1,'qa@example.invalid',now(),false,null,now())",
+    [qaUser],
+  );
+  await admin.query(
+    (await readFile("server/qa.sql", "utf8"))
+      .replace("__QA_UUID__", qaUser)
+      .replace("__QA_EMAIL__", "qa@example.invalid"),
+  );
+  const qa = async (
+    c,
+    event = "reserve",
+    id = crypto.randomUUID(),
+    cost = null,
+    user = qaUser,
+  ) =>
+    (
+      await c.query("select lesy_meter.qa($1,$2,$3,$4) as q", [
+        user,
+        event,
+        id,
+        cost,
+      ])
+    ).rows[0].q;
+  await assert.rejects(qa(first, "status", null, null, modelActor));
+  await admin.query("update lesy_meter.pool set micros=1999999");
+  assert.equal((await qa(first)).code, "shared");
+  await admin.query("update lesy_meter.pool set micros=1280000");
+  const qaIds = workers.map(() => crypto.randomUUID());
+  const raceQA = await Promise.all(
+    workers.map((c, i) => qa(c, "reserve", qaIds[i])),
+  );
+  assert.equal(raceQA.filter((r) => r.code === "ok").length, 1);
+  const winning = qaIds[raceQA.findIndex((r) => r.code === "ok")];
+  assert.equal(await spent(), 1310000);
+  assert.equal((await qa(first, "failed", winning)).remaining, 30);
+  assert.equal((await qa(first, "reserve", winning)).code, "duplicate");
+  await assert.rejects(qa(first, "success", winning, 100));
+  for (let i = 0; i < 3; i++) {
+    const id = crypto.randomUUID();
+    assert.equal((await qa(first, "reserve", id)).code, "ok");
+    await qa(first, "failed", id);
+  }
+  await first.query("begin");
+  const fifth = crypto.randomUUID();
+  assert.equal((await qa(first, "reserve", fifth)).code, "ok");
+  await qa(first, "failed", fifth);
+  assert.equal((await qa(first)).code, "shared");
+  await first.query("rollback");
+  assert.equal((await qa(first, "reserve", fifth)).code, "ok");
+  assert.equal((await qa(first, "success", fifth, 153)).remaining, 29);
+  assert.equal((await qa(first)).code, "shared");
+  assert.equal(await spent(), 1400153);
+  console.log(
+    "AI-16 passed: four intact holds, five attempts max, concurrent winner, replay denial, exact settlement",
+  );
   for (let n = 0; n < 29; n++) {
     const id = crypto.randomUUID();
     assert.equal((await call(first, actor, "reserve", id)).code, "ok");

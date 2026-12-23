@@ -874,3 +874,48 @@ it("AI-15 · preserve literal forms from IDs and classify semantic failures with
     stage: "answer-text",
   });
 });
+it("AI-16 · staging QA requires fixed word, explicit consent, verified actor and strict route", async () => {
+  const { send, calls, provider } = harness();
+  const cfg = {
+    ...env,
+    LESY_EMAIL_OTP: "",
+    LESY_ROUTE_APPROVAL: "",
+    LESY_SMOKE_OPERATOR: "enroll",
+    LESY_QA_OPERATOR_UUID: actor,
+  };
+  const qa = { "x-lesy-qa": "sample" };
+  provider.recovery = true;
+  provider.credit.usage = 0.002607;
+  provider.credit.limit_remaining = 1.997393;
+  for (const body of [
+    { ...q, selection: null },
+    { ...q, paragraph: q.paragraph + "!" },
+    { ...q, selection: { start: 0, end: 2 } },
+  ]) {
+    expect((await send(post(body, qa), cfg)).status).toBe(403);
+  }
+  for (const change of [
+    { LESY_MODEL_OPERATOR_UUID: actor },
+    { LESY_EMAIL_OTP: "verified" },
+    { LESY_QA_OPERATOR_UUID: undefined },
+    { VERCEL_ENV: "production" },
+  ]) {
+    expect((await send(post(q, qa), { ...cfg, ...change })).ok).toBe(false);
+  }
+  expect((await send(post(q), cfg)).ok).toBe(false);
+  expect((await send(post(q, qa), cfg, crypto.randomUUID())).ok).toBe(false);
+  expect((await send(post(q, { ...qa, "x-lesy-consent": "" }), cfg)).ok).toBe(
+    false,
+  );
+  provider.route.safety_retention = true;
+  expect((await send(post(q, qa), cfg)).ok).toBe(false);
+  expect(calls).not.toContain("dispatch");
+  provider.route.safety_retention = false;
+  const res = await send(post(q, qa), cfg);
+  expect(await res.json()).toMatchObject({
+    answer,
+    allowance: { remaining: 29 },
+  });
+  expect(calls.slice(-3)).toEqual(["reserve", "dispatch", "success"]);
+  expect(new TextEncoder().encode(provider.body).length).toBeLessThan(4096);
+});

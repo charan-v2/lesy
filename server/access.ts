@@ -1,4 +1,4 @@
-import { testEmail, finalEmail } from "../src/operatorIdentity.ts";
+import { qaEmail, testEmail, finalEmail } from "../src/operatorIdentity.ts";
 import { AuthClient } from "@supabase/auth-js";
 export async function authenticatedUser(
   url: string,
@@ -6,7 +6,7 @@ export async function authenticatedUser(
   token: string,
   transport: typeof fetch,
   passwordOperator?: string,
-  final = false,
+  final: boolean | "qa" = false,
 ) {
   const auth = new AuthClient({
     url: url + "/auth/v1",
@@ -28,7 +28,8 @@ export async function authenticatedUser(
   if (
     passwordOperator !== undefined &&
     (data.user.id !== passwordOperator ||
-      data.user.email !== (final ? finalEmail : testEmail))
+      data.user.email !==
+        (final === "qa" ? qaEmail : final ? finalEmail : testEmail))
   )
     return null;
   const method = passwordOperator === undefined ? "otp" : "password";

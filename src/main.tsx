@@ -614,7 +614,11 @@ function Reader({
 }
 const root = createRoot(document.getElementById("root")!);
 const params = new URLSearchParams(location.search);
-if (params.get("operator") === "1") {
+if (params.get("operator") === "qa") {
+  void Promise.all([configure(true), import("./Qa")]).then(([, { Qa }]) =>
+    root.render(<Qa />),
+  );
+} else if (params.get("operator") === "1") {
   const code = params.get("code");
   history.replaceState(null, "", "/");
   void import("./Operator").then(({ Operator }) =>

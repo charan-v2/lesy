@@ -1,4 +1,17 @@
 import type { Database } from "./database.ts";
+export function qaOwner(env: NodeJS.ProcessEnv) {
+  const id = env.LESY_QA_OPERATOR_UUID;
+  if (
+    env.LESY_SMOKE_OPERATOR === "enroll" &&
+    !env.LESY_MODEL_OPERATOR_UUID &&
+    !env.LESY_FINAL_OPERATOR_UUID &&
+    !env.LESY_EMAIL_OTP &&
+    !env.LESY_ROUTE_APPROVAL &&
+    id &&
+    /^[a-f0-9-]{36}$/.test(id)
+  )
+    return id;
+}
 export const recoveryTicket = "c647fbec-a637-427b-9bb0-459ba4bbacea";
 export async function schemaRecovery(
   db: Database,
@@ -16,6 +29,7 @@ export const finalTicket = "101115cf-8ec5-46e9-93aa-41496a7ca7d7";
 export function finalOwner(env: NodeJS.ProcessEnv) {
   if (
     env.LESY_SMOKE_OPERATOR !== "enroll" ||
+    env.LESY_QA_OPERATOR_UUID ||
     env.LESY_FINAL_OPERATOR_UUID ||
     env.LESY_EMAIL_OTP ||
     env.LESY_ROUTE_APPROVAL
