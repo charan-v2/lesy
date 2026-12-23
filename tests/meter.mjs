@@ -115,6 +115,24 @@ try {
     (await guest(first, hashes[2], "reserve", firstId)).code,
     "duplicate",
   );
+  const spent = async () =>
+    (await admin.query("select micros from lesy_meter.pool")).rows[0].micros;
+  const previous = crypto.randomUUID();
+  const before = await spent();
+  await guest(first, hashes[2], "reserve", previous);
+  await admin.query(await readFile("server/guest-price.sql", "utf8"));
+  await call(first, guests[2], "failed", previous);
+  assert.equal(await spent(), before + 320000);
+  const next = crypto.randomUUID();
+  await guest(first, hashes[2], "reserve", next);
+  assert.equal(await spent(), before + 350000);
+  await call(first, guests[2], "failed", next);
+  assert.equal(await spent(), before + 350000);
+  await admin.query("update lesy_meter.pool set micros=1980411");
+  assert.equal(
+    (await guest(first, hashes[2], "reserve", crypto.randomUUID())).code,
+    "shared",
+  );
   await admin.query(
     "update lesy_meter.browsers set expires=now()-interval '1 second'",
   );
@@ -150,8 +168,6 @@ try {
   assert.equal((await call(first, actor, "failed", ticket)).remaining, 30);
   assert.equal((await call(first, actor, "reserve", ticket)).code, "duplicate");
   await assert.rejects(call(first, actor, "success", ticket, 1));
-  const spent = async () =>
-    (await admin.query("select micros from lesy_meter.pool")).rows[0].micros;
   assert.equal(await spent(), 320000);
   assert.equal(await recover(first, actor), false);
   assert.equal(await recover(first, operator, crypto.randomUUID()), false);

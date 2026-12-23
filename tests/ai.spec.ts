@@ -28,6 +28,7 @@ async function setup(page: Page, qa = false) {
   let remaining = qa ? 28 : 30,
     shared = false,
     fail = false,
+    congested = false,
     release: (() => void) | undefined,
     delay = false,
     account = uid;
@@ -93,6 +94,11 @@ async function setup(page: Page, qa = false) {
       await new Promise<void>((resolve) => {
         release = resolve;
       });
+    if (congested)
+      return route.fulfill({
+        status: 503,
+        json: { allowance: allowance(), providerBusy: true },
+      });
     if (fail) {
       fail = false;
       return route.fulfill({ status: 502, json: { allowance: allowance() } });
@@ -114,6 +120,9 @@ async function setup(page: Page, qa = false) {
     calls,
     stop: () => {
       shared = true;
+    },
+    congest: () => {
+      congested = true;
     },
     fail: () => {
       fail = true;
@@ -382,4 +391,20 @@ test("AI-21 guest opens sample without login and caches one consented lookup", a
   await expect(page.getByText(train.translation)).toBeVisible();
   await expect(page.getByText(/29 of 30/)).toBeVisible();
   expect(sent).toBe(1);
+});
+
+test("AI-23 · upstream congestion keeps allowance without automatic retry", async ({
+  page,
+}) => {
+  const qa = await setup(page);
+  await enter(page);
+  await word(page);
+  await login(page);
+  qa.congest();
+  await page.getByText("Send for one lookup").tap();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("The AI service is busy");
+  await expect(dialog).toContainText("30 of 30");
+  await expect(dialog.getByText("Retry lookup")).toHaveCount(0);
+  expect(qa.calls).toHaveLength(1);
 });

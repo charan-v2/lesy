@@ -296,7 +296,7 @@ export async function serve(
           );
         if (!q || !id) return fail(400);
         const cap = await credit(key, transport);
-        if (!cap.available)
+        if (guest ? cap.remainingMicros < 30000 : !cap.available)
           return json(
             { allowance: { ...allowance.parse(current), code: "shared" } },
             429,
@@ -316,7 +316,8 @@ export async function serve(
         let result;
         try {
           result = await generate(q, key, transport, qa);
-          if (qa && result.micros > 30000) throw new GenerationFailure("cost");
+          if ((qa || guest) && result.micros > 30000)
+            throw new GenerationFailure("cost");
         } catch (error) {
           if (qa || guest)
             console.warn(
@@ -324,6 +325,15 @@ export async function serve(
               error instanceof GenerationFailure ? error.stage : "unknown",
             );
           const meter = await account("failed", id);
+          if (
+            guest &&
+            error instanceof GenerationFailure &&
+            error.stage === "http-429"
+          )
+            return json(
+              { allowance: allowance.parse(meter), providerBusy: true },
+              503,
+            );
           return json({ allowance: allowance.parse(meter) }, 502);
         }
         const settled = await account("success", id, result.micros);

@@ -87,6 +87,12 @@ function Help({
 }) {
   const { passage, whole, start, end } = selection;
   const { session, quota, busy, error } = useAccount();
+  const [cooldown, setCooldown] = useState(false);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setCooldown(false), 60000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
   const [problem, report] = useState(false);
   const [cache, setCache] = useState<{
     key: string;
@@ -163,7 +169,11 @@ function Help({
       const data = await res.json();
       const meter = allowance.parse(data.allowance);
       if (!res.ok) {
-        if (finish(meter)) report(true);
+        if (finish(meter)) {
+          report(true);
+          if (res.status === 503 && data.providerBusy === true)
+            setCooldown(true);
+        }
         return;
       }
       const result = validate(q, data.answer);
@@ -185,6 +195,11 @@ function Help({
         <Result answer={answer} word={word} tab={tab} />
       ) : busy || quota?.code === "busy" ? (
         <div role="status">Preparing reading help…</div>
+      ) : cooldown ? (
+        <aside role="alert">
+          The AI service is busy. Your daily allowance is unchanged. Please wait
+          a minute before trying again.
+        </aside>
       ) : quota?.code === "network" ? (
         <aside role="alert">
           This network has reached its hourly limit. Try again next hour.

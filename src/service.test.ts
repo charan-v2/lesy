@@ -91,6 +91,7 @@ function harness() {
     body: "",
     code: "ok",
     output: JSON.stringify(wordReply),
+    rateLimited: false,
     fail: false,
     missingCost: false,
     recovery: false,
@@ -110,6 +111,8 @@ function harness() {
       case "https://openrouter.ai/api/v1/chat/completions": {
         calls.push("dispatch");
         provider.body = String(init?.body);
+        if (provider.rateLimited)
+          return new Response("private provider details", { status: 429 });
         if (provider.fail) throw Error("upstream details");
         return Response.json({
           model: route.model_id,
@@ -1140,6 +1143,20 @@ it("AI-21 guest consent and atomic throttle guard dispatch without a bearer", as
   provider.code = "ok";
   expect((await send(invoke(), cfg)).status).toBe(200);
   expect(calls.slice(-3)).toEqual(["guest-reserve", "dispatch", "success"]);
+  provider.rateLimited = true;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const response = await send(invoke(), cfg);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      providerBusy: true,
+      allowance: { remaining: 30 },
+    });
+    expect(calls.slice(-3)).toEqual(["guest-reserve", "dispatch", "failed"]);
+    expect(warn.mock.calls).toEqual([["Lesy guest failure", "http-429"]]);
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 it("AI-22 · joined participle stays on its exact occurrence even with a later preposition", async () => {
