@@ -64,6 +64,55 @@ export async function eligible(key: string, transport: typeof fetch) {
 export async function routeStatus(key: string, transport: typeof fetch) {
   const raw = await metadata("endpoints/zdr", key, transport, 12 * 1024 * 1024);
   const { data } = z.object({ data: z.array(z.unknown()) }).parse(raw);
+  if (import.meta.main || process.argv[1]?.endsWith("/server/preflight.ts")) {
+    for (const raw of data) {
+      const entry = z
+        .object({
+          model_id: z.string(),
+          tag: z.string(),
+          provider_name: z.string(),
+          status: z.literal(0),
+          safety_retention: z.literal(false),
+          context_length: z.number(),
+          pricing: z.object({
+            prompt: z.string(),
+            completion: z.string(),
+            request: z.literal("0").optional(),
+          }),
+          supported_parameters: z.array(z.string()),
+        })
+        .safeParse(raw);
+      if (!entry.success) continue;
+      const e = entry.data;
+      if (
+        !/^(qwen|mistralai|meta-llama|google|openai|deepseek|moonshotai)\//.test(
+          e.model_id,
+        ) ||
+        e.tag.startsWith("deepinfra") ||
+        !requiredParameters.every((x) => e.supported_parameters.includes(x)) ||
+        e.supported_parameters.includes("reasoning") ||
+        !Number(e.pricing.prompt) ||
+        !Number(e.pricing.completion)
+      )
+        continue;
+      const bound = Math.ceil(
+        (e.context_length * Number(e.pricing.prompt) +
+          1600 * Number(e.pricing.completion)) *
+          1e6,
+      );
+      if (bound <= 28000 || e.model_id === model)
+        console.info(
+          "Route option",
+          e.model_id,
+          e.tag,
+          e.provider_name,
+          e.context_length,
+          e.pricing.prompt,
+          e.pricing.completion,
+          bound,
+        );
+    }
+  }
   const candidates = data.filter(
     (entry) =>
       z
