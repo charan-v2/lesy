@@ -3,7 +3,7 @@ import { ZipWriter, Uint8ArrayWriter, TextReader } from "@zip.js/zip.js";
 
 const train = "Er stieg in den Zug ein.";
 const price = "Der Preis stieg um ein Prozent.";
-export async function importBook(page: Page, second = price) {
+export async function importBook(page: Page, second = price, first = train) {
   const zip = new ZipWriter(new Uint8ArrayWriter());
   for (const [name, data] of Object.entries({
     mimetype: "application/epub+zip",
@@ -13,7 +13,7 @@ export async function importBook(page: Page, second = price) {
       '<package><metadata><dc:title>Private title</dc:title></metadata><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
     "a.xhtml":
       "<html><body><p>" +
-      train +
+      first +
       "</p><p>" +
       second +
       "</p><p>Die Bank stand vor der Bank.</p></body></html>",

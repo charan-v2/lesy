@@ -27,8 +27,12 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await lights.nth(1).tap();
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
-  await expect(dialog).toContainText("Live help isn’t enabled here");
-  await expect(dialog.getByText("Vocab")).toHaveCount(0);
+  await expect(dialog.getByLabel("German dictionary")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Optional contextual AI" }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("tab")).toHaveCount(0);
   await expect(dialog.locator(".excerpt")).toHaveText("Licht");
   await expect(lights.first()).not.toHaveClass(/selected/);
   await expect(lights.nth(1)).toHaveClass(/selected/);
@@ -155,7 +159,7 @@ test("each word fits on exactly one page on a short screen", async ({
   );
 });
 
-test("HELP-6 · sample reports unavailable help and keeps the page still", async ({
+test("HELP-6 · sample dictionary is free and paragraph help stays unavailable", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -176,18 +180,30 @@ test("HELP-6 · sample reports unavailable help and keeps the page still", async
     0,
   );
   await capture("Reading");
+  const helpRequests: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/help"
+    )
+      helpRequests.push(request.method());
+  });
   for (const word of [
     verb,
     page.locator("article p").nth(1).getByText("ein", { exact: true }),
   ]) {
     await word.tap();
     await word.tap();
-    await expect(dialog).toContainText("Live help isn’t enabled here");
-    await expect(dialog.locator("h3")).toHaveCount(0);
+    await expect(dialog.getByLabel("German dictionary")).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+    await expect(dialog).toContainText(
+      "Only this word is sent to Lesy’s dictionary; the passage stays here.",
+    );
     await capture("Word");
     await page.touchscreen.tap(100, 80);
     await expect(dialog).toBeHidden();
   }
+  expect(helpRequests).toEqual([]);
   const client = await page.context().newCDPSession(page);
   await client.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -198,7 +214,9 @@ test("HELP-6 · sample reports unavailable help and keeps the page still", async
     type: "touchEnd",
     touchPoints: [],
   });
-  await expect(dialog.getByText("Vocab")).toHaveAttribute(
+  await expect(
+    dialog.getByRole("tab", { name: "Vocabulary" }),
+  ).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -224,7 +242,9 @@ test("HELP-6 · sample reports unavailable help and keeps the page still", async
     page.getByRole("button", { name: "Paragraph help" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByText("Vocab")).toHaveAttribute(
+  await expect(
+    dialog.getByRole("tab", { name: "Vocabulary" }),
+  ).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -288,4 +308,60 @@ test("HELP-4 · reader controls select the exact visible occurrence only on conf
   await words.focus();
   await expect(words.getByRole("option").first()).not.toHaveText("1. Am");
   await expect(page.locator("footer small")).toHaveText(/^2 /);
+});
+
+test("DICT-2 · explicit misses and network failures never request AI", async ({
+  page,
+}) => {
+  const dictionaryWords: string[] = [];
+  const helpRequests: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/help"
+    )
+      helpRequests.push(request.method());
+  });
+  await page.route("**/api/dictionary", async (route) => {
+    const request = route.request();
+    const word = request.postDataJSON().word as string;
+    dictionaryWords.push(word);
+    if (word !== "stieg") return route.abort();
+    return route.fulfill({
+      json: {
+        query: word,
+        found: false,
+        entries: [],
+        attribution: {
+          datasetVersion: "fixture",
+          sourceUrl: "https://kaikki.org/dictionary/German/",
+          sourceDumpDate: "2026-10-01",
+          sourceExtractedDate: "2026-10-30",
+          license: "CC BY-SA 4.0",
+          licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+          text: "Fixture attribution",
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByText("Das letzte Licht").tap();
+  const dialog = page.getByRole("dialog");
+  const stieg = page.locator("article").getByText("stieg", { exact: true });
+  await stieg.tap();
+  await stieg.tap();
+  await expect(dialog).toContainText("No dictionary entry found.");
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).tap();
+
+  const ein = page.locator("article p").nth(1).getByText("ein", { exact: true });
+  await ein.tap();
+  await ein.tap();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Dictionary unavailable.",
+  );
+  await dialog.getByRole("button", { name: "Try again" }).tap();
+  await expect.poll(() => dictionaryWords.length).toBe(3);
+  expect(dictionaryWords).toEqual(["stieg", "ein", "ein"]);
+  expect(helpRequests).toEqual([]);
 });

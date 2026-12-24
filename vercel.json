@@ -1,0 +1,10 @@
+{
+  "functions": {
+    "api/dictionary.ts": {
+      "includeFiles": "data/dictionary/**"
+    },
+    "api/help.ts": {
+      "includeFiles": "data/dictionary/**"
+    }
+  }
+}

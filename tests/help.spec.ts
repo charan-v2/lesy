@@ -7,10 +7,7 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
 }) => {
   const calls: string[] = [];
   page.on("request", (r) => {
-    if (
-      r.method() !== "GET" ||
-      (r.url().includes("/api/") && !r.url().endsWith("/api/help"))
-    )
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/help")
       calls.push(r.url());
   });
   await page.goto("/");
@@ -19,9 +16,11 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
   await verb.tap();
   await verb.tap();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Live help isn’t enabled here");
-  await expect(dialog.locator("h3")).toHaveCount(0);
-  await expect(dialog.getByRole("button")).toHaveCount(1);
+  await expect(dialog.getByLabel("German dictionary")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Optional contextual AI" }),
+  ).toBeVisible();
   await dialog.getByLabel("Close").tap();
   await importBook(page);
   await page.getByRole("button", { name: "Paragraph help" }).focus();

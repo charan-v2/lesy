@@ -1,5 +1,5 @@
 import { importBook } from "./helpFixture";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 const uid = "a905ef72-c483-4942-92e0-ae40c2f91001";
 const term = (id: number, form: string) => ({
   lemma: form,
@@ -24,15 +24,49 @@ const train = {
   strongerHint: "Die Vorsilbe steht am Ende.",
   translation: "He got on the train.",
 };
-async function setup(page: Page, qa = false, empty = false) {
+const carry = {
+  terms: [
+    {
+      lemma: "tragen",
+      pos: "verb",
+      german: "etwas mit sich nehmen",
+      english: "to carry",
+      parts: [{ id: 1, form: "trug" }],
+    },
+    {
+      lemma: "die Flasche",
+      pos: "noun",
+      german: "ein Behälter für Getränke",
+      english: "bottle",
+      parts: [{ id: 3, form: "Flasche" }],
+    },
+  ],
+  hint: "Notice what he has with him.",
+  strongerHint: "The verb describes carrying something.",
+  translation: "He carried the bottle. It was empty.",
+};
+async function setup(
+  page: Page,
+  qa = false,
+  empty = false,
+  guest = false,
+) {
   const calls: unknown[] = [];
+  const dictionaryCalls: {
+    word: string;
+    method: string;
+    body: unknown;
+    cookie: string | undefined;
+  }[] = [];
   let remaining = qa ? 28 : 30,
     shared = false,
     fail = false,
     congested = false,
     release: (() => void) | undefined,
     delay = false,
-    account = uid;
+    account = uid,
+    delayedDictionaryWord: string | undefined,
+    releaseDictionary: (() => void) | undefined;
   const allowance = () => ({
     remaining,
     resetAt: Math.floor(Date.now() / 1000) + 3600,
@@ -72,18 +106,37 @@ async function setup(page: Page, qa = false, empty = false) {
       return route.abort();
     return route.fulfill({ json: {} });
   });
+  await page.route("**/api/dictionary", async (route) => {
+    const req = route.request();
+    const body = req.postDataJSON();
+    dictionaryCalls.push({
+      word: body.word,
+      method: req.method(),
+      body,
+      cookie: req.headers().cookie,
+    });
+    const response = await route.fetch();
+    if (body.word === delayedDictionaryWord)
+      await new Promise<void>((resolve) => {
+        releaseDictionary = resolve;
+      });
+    return route.fulfill({ response });
+  });
   await page.route("**/api/help", async (route) => {
     const req = route.request();
     if (qa) expect(req.headers()["x-lesy-qa"]).toBe("quality-v4");
     if (req.method() === "GET")
       return route.fulfill({
-        json: {
-          authUrl: "https://test.supabase.co",
-          publicKey: "sb_publishable_fixture",
-          password: qa,
-        },
+        json: guest
+          ? { guest: uid }
+          : {
+              authUrl: "https://test.supabase.co",
+              publicKey: "sb_publishable_fixture",
+              password: qa,
+            },
       });
-    expect(req.headers().authorization).toBe("Bearer test-only");
+    if (guest) expect(req.headers()["x-lesy-browser"]).toBe(uid);
+    else expect(req.headers().authorization).toBe("Bearer test-only");
     if (req.headers()["x-lesy-action"] === "allowance")
       return route.fulfill({ json: { allowance: allowance() } });
     expect(req.headers()["x-lesy-consent"]).toBe(
@@ -108,7 +161,9 @@ async function setup(page: Page, qa = false, empty = false) {
     return route.fulfill({
       json: {
         answer:
-          q.selection?.start === 0
+          q.paragraph === "Er trug die Flasche. Sie war leer."
+            ? carry
+            : q.selection?.start === 0
             ? { ...train, terms: [term(0, "Er")] }
             : empty
               ? { ...train, terms: [] }
@@ -121,6 +176,7 @@ async function setup(page: Page, qa = false, empty = false) {
   if (!qa) await expect(page.getByLabel("User", { exact: true })).toBeEnabled();
   return {
     calls,
+    dictionaryCalls,
     stop: () => {
       shared = true;
     },
@@ -134,6 +190,10 @@ async function setup(page: Page, qa = false, empty = false) {
       delay = true;
     },
     release: () => release?.(),
+    delayDictionary: (word: string) => {
+      delayedDictionaryWord = word;
+    },
+    releaseDictionary: () => releaseDictionary?.(),
     exhaust: () => {
       remaining = 0;
     },
@@ -152,6 +212,15 @@ const verb = (page: Page) =>
   page.locator("article").getByText("stieg", { exact: true });
 async function word(page: Page, text = "stieg") {
   const el = page.locator("article p").nth(1).getByText(text, { exact: true });
+  await el.tap();
+  await el.tap();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Optional contextual AI" })
+    .tap();
+}
+async function wordOnly(page: Page, paragraph: Locator, text: string) {
+  const el = paragraph.getByText(text, { exact: true });
   await el.tap();
   await el.tap();
 }
@@ -630,4 +699,88 @@ test("AI-28 · remembered guest failure never resends on tab changes", async ({
   expect(calls).toBe(1);
   await close(page);
   await expect(page.getByLabel("Dismiss tip")).toBeVisible();
+});
+
+test("DICT-1 DICT-2 AI-5 · pending word lookup, paragraph analysis and another word stay independent", async ({
+  page,
+}) => {
+  const qa = await setup(page, false, false, true);
+  qa.delayDictionary("trug");
+  qa.wait();
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "lesy.help.permission",
+      "openrouter-parasail-fp8-intentional-books-v3",
+    ),
+  );
+  await importBook(
+    page,
+    "Die Flasche lag auf dem Tisch.",
+    "Er trug die Flasche. Sie war leer.",
+  );
+  await page.getByText("Private title", { exact: true }).tap();
+  await page.locator("#running-title").tap();
+  const first = page.locator("article p").first();
+
+  await wordOnly(page, first, "trug");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("status")).toContainText(
+    "Looking up the dictionary",
+  );
+  await expect.poll(() => qa.dictionaryCalls.length).toBe(1);
+  expect(qa.dictionaryCalls[0]).toEqual({
+    word: "trug",
+    method: "POST",
+    body: { word: "trug" },
+    cookie: undefined,
+  });
+  await close(page);
+
+  await wordOnly(page, first, "trug");
+  await expect(dialog.getByRole("status")).toContainText(
+    "Looking up the dictionary",
+  );
+  await expect.poll(() => qa.dictionaryCalls.length).toBe(1);
+  await close(page);
+
+  await paragraph(page, first.getByText("trug", { exact: true }));
+  await expect.poll(() => qa.calls.length).toBe(1);
+  expect(qa.calls[0]).toEqual({
+    paragraph: "Er trug die Flasche. Sie war leer.",
+    selection: null,
+  });
+  await expect(dialog.getByRole("status")).toContainText(
+    "Preparing reading help",
+  );
+  await close(page);
+
+  const second = page.locator("article p").nth(1);
+  await wordOnly(page, second, "Flasche");
+  await expect(dialog.getByLabel("German dictionary")).toBeVisible();
+  await expect(dialog).toContainText("Flasche");
+  await expect(dialog.locator(".dictionary-forms")).toContainText("die");
+  await expect(dialog).toContainText("plural:");
+  await expect(dialog).toContainText("Flaschen");
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by-sa/4.0/",
+  );
+  await expect.poll(() => qa.dictionaryCalls.length).toBe(2);
+  expect(qa.dictionaryCalls.map(({ word }) => word)).toEqual(["trug", "Flasche"]);
+  expect(qa.calls).toHaveLength(1);
+  await qa.releaseDictionary();
+  qa.release();
+  await expect(dialog).toContainText("bottle");
+  await close(page);
+  await paragraph(page, first.getByText("trug", { exact: true }));
+  await expect(dialog).toContainText("to carry");
+  await dialog.getByRole("tab", { name: "Translation" }).tap();
+  await expect(dialog).toContainText("He carried the bottle. It was empty.");
+  await dialog.getByRole("tab", { name: "Vocabulary" }).tap();
+  await expect(dialog.locator(".result strong")).toHaveText([
+    "tragen",
+    "die Flasche",
+  ]);
+  expect(qa.calls).toHaveLength(1);
 });

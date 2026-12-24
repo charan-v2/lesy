@@ -29,7 +29,7 @@ export function useAccount() {
     () => state,
   );
 }
-export const cachePrefix = "lesy.explanations.";
+export const cachePrefix = "lesy.explanations.v2.";
 export function clearCache(book?: string) {
   try {
     for (const key of Object.keys(sessionStorage))

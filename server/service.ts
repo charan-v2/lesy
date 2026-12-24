@@ -18,6 +18,7 @@ import {
   GenerationFailure,
   routeStatus,
 } from "./provider.ts";
+import { dictionaryStore, paragraphCandidates } from "./dictionary.ts";
 import { authenticatedUser } from "./access.ts";
 import { boundedJson, headers, fail } from "./http.ts";
 import { withDatabase, type Database } from "./database.ts";
@@ -175,6 +176,14 @@ export async function serve(
             !(await routeStatus(key, transport)).sampleReady
           )
             return fail(503);
+          const sample = {
+            paragraph: "Er stieg in den Zug ein.",
+            selection: { start: 3, end: 8 },
+          };
+          const candidates = await paragraphCandidates(
+            dictionaryStore(env),
+            sample,
+          );
           // Global permanent ticket. Every deployment and operator shares it.
           const ticket = final
             ? finalTicket
@@ -189,14 +198,7 @@ export async function serve(
           if (!reserved) return fail(409);
           let result;
           try {
-            result = await generate(
-              {
-                paragraph: "Er stieg in den Zug ein.",
-                selection: { start: 3, end: 8 },
-              },
-              key,
-              transport,
-            );
+            result = await generate(sample, key, transport, candidates);
           } catch (error) {
             console.warn(
               "Lesy operator failure",
@@ -314,6 +316,38 @@ export async function serve(
             : await eligible(key, transport))
         )
           return fail(503);
+        const dictionary = await paragraphCandidates(
+          dictionaryStore(env),
+          q,
+        );
+        if (
+          q.selection &&
+          !dictionary.some((item) => item.wordId === target(q))
+        )
+          return fail(404);
+        const focusWordId = q.selection ? target(q) : null;
+        const focused = dictionary.find(
+          (item) => item.wordId === focusWordId,
+        );
+        const providerCandidates =
+          qa && focused
+            ? dictionary.flatMap((item) => {
+                if (item.wordId === focused.wordId) return [item];
+                const entries = item.entries.flatMap((entry) => {
+                  const senses = entry.senses.filter((sense) =>
+                    focused.entries.some(
+                      (focusEntry) =>
+                        focusEntry.id === entry.id &&
+                        focusEntry.senses.some(
+                          (focusSense) => focusSense.id === sense.id,
+                        ),
+                    ),
+                  );
+                  return senses.length ? [{ ...entry, senses }] : [];
+                });
+                return entries.length ? [{ ...item, entries }] : [];
+              })
+            : dictionary;
         const held = browser
           ? state.parse(await browser.reserve(id))
           : await account("reserve", id);
@@ -321,7 +355,7 @@ export async function serve(
           return json({ allowance: allowance.parse(held) }, 429);
         let result;
         try {
-          result = await generate(q, key, transport, qa);
+          result = await generate(q, key, transport, providerCandidates, qa);
           if ((qa && result.micros > 30000) || (guest && result.micros > 40000))
             throw new GenerationFailure("cost");
         } catch (error) {

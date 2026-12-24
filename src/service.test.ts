@@ -2,6 +2,8 @@ import { check } from "../server/preflight.ts";
 import { it, expect, vi } from "vitest";
 import { serve } from "../server/service.ts";
 import { authenticatedUser } from "../server/access.ts";
+import { generate } from "../server/provider.ts";
+import type { ParagraphCandidate } from "../server/dictionary.ts";
 import { consent, validate } from "./help.ts";
 import type { withDatabase } from "../server/database.ts";
 
@@ -28,8 +30,10 @@ const answer = {
   terms: [
     {
       lemma: "einsteigen",
+      pos: "verb",
       german: "In einen Zug gehen",
-      english: "to board",
+      english: "to get in or on",
+      senseId: "ds_8742ad5ebc670fe3",
       parts: [
         { id: 1, form: "stieg" },
         { id: 5, form: "ein" },
@@ -41,17 +45,38 @@ const answer = {
   translation: "He boarded the train.",
 };
 const wireAnswer = {
-  ...answer,
-  terms: [{ ...answer.terms[0], parts: [1, 5] }],
+  hint: answer.hint,
+  strongerHint: answer.strongerHint,
+  translation: answer.translation,
+  terms: [
+    {
+      entryId: "de_6108491a662aee6d",
+      senseId: "ds_8742ad5ebc670fe3",
+      german: "In einen Zug gehen",
+      parts: [1, 5],
+    },
+  ],
 };
 const focus = {
-  lemma: "einsteigen",
+  entryId: "de_6108491a662aee6d",
+  senseId: "ds_8742ad5ebc670fe3",
   german: "In einen Zug gehen",
-  english: "to board",
   source: "stieg",
   partner: "ein",
 };
 const wordReply = { ...wireAnswer, focus, terms: [] };
+const testCandidates = [1, 5].map((wordId) => ({
+  wordId,
+  surface: wordId === 1 ? "stieg" : "ein",
+  entries: [
+    {
+      id: "de_6108491a662aee6d",
+      lemma: "einsteigen",
+      pos: "verb" as const,
+      senses: [{ id: "ds_8742ad5ebc670fe3", gloss: "to get in or on" }],
+    },
+  ],
+}));
 const route = {
   model_id: "qwen/qwen3-235b-a22b-2507",
   provider_name: "Parasail",
@@ -344,12 +369,103 @@ it("AI-3 · use one strict, bounded text request after reservation, isolate host
   expect(body.thinking).toBeUndefined();
   expect(body.messages[0].content).not.toContain("Upload");
   expect(body.tools).toBeUndefined();
-  expect(JSON.parse(body.messages[1].content)).toEqual({
+  expect(JSON.parse(body.messages[1].content)).toMatchObject({
     paragraph,
     selected: { id: 1, form: "stieg" },
     words: expect.any(Array),
+    candidates: expect.arrayContaining([
+      expect.objectContaining({
+        wordId: 1,
+        entries: expect.arrayContaining([
+          expect.objectContaining({ lemma: "einsteigen" }),
+        ]),
+      }),
+    ]),
   });
   expect(provider.body).not.toContain(actor);
+});
+it("AI-33 · word context keeps paragraph vocabulary, hints, and translation independent of focus", async () => {
+  const { provider, send } = harness();
+  const paragraph = "Er stieg in den Zug ein. Die Flasche rollte davon.";
+  const response = await send(post({ ...q, paragraph }));
+  expect(response.status).toBe(200);
+
+  const body = JSON.parse(provider.body);
+  const input = JSON.parse(body.messages[1].content);
+  expect(input.paragraph).toBe(paragraph);
+  expect(input.selected).toEqual({ id: 1, form: "stieg" });
+  expect(input.candidates).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        wordId: 7,
+        surface: "Flasche",
+        entries: expect.arrayContaining([
+          expect.objectContaining({ lemma: "Flasche" }),
+        ]),
+      }),
+    ]),
+  );
+  expect(body.messages[0].content).toContain(
+    "Choose at most 2 additional useful vocabulary candidates from the full paragraph, regardless of the selected word",
+  );
+  expect(body.messages[0].content).toContain(
+    "Hints and translation always analyze the entire paragraph",
+  );
+  expect(body.messages[0].content).not.toContain(
+    "at most two OTHER useful candidates",
+  );
+});
+it("AI-33 · a separable partner requires the same verified candidate at its occurrence", async () => {
+  const candidates: ParagraphCandidate[] = [
+    {
+      wordId: 1,
+      surface: "stieg",
+      entries: [
+        {
+          id: "de_6108491a662aee6d",
+          lemma: "einsteigen",
+          pos: "verb",
+          senses: [{ id: "ds_8742ad5ebc670fe3", gloss: "to get in or on" }],
+        },
+      ],
+    },
+    {
+      wordId: 5,
+      surface: "ein",
+      entries: [
+        {
+          id: "de_0101010101010101",
+          lemma: "eingehen",
+          pos: "verb",
+          senses: [{ id: "ds_0202020202020202", gloss: "to enter" }],
+        },
+      ],
+    },
+  ];
+  const raw = {
+    ...wordReply,
+    focus: { ...focus, partner: "ein" },
+    terms: [],
+  };
+  const result = await generate(
+    q,
+    "test-only",
+    async () =>
+      Response.json({
+        model: route.model_id,
+        provider: "Parasail",
+        usage: { cost: 0.001, prompt_tokens: 600, completion_tokens: 300 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { role: "assistant", content: JSON.stringify(raw) },
+          },
+        ],
+      }),
+    candidates,
+  );
+
+  expect(result.answer.terms[0].parts).toEqual([{ id: 1, form: "stieg" }]);
 });
 it("AI-3 · terms must reference exact forms and the intended occurrence", () => {
   const price = {
@@ -871,25 +987,29 @@ it("AI-14 · require a dedicated final identity, consent, pinned route and singl
 it("AI-15 · preserve literal forms from IDs and classify semantic failures without text", async () => {
   const { generate } = await import("../server/provider.ts");
   const run = (parts: number[], hint = answer.hint) =>
-    generate({ ...q, selection: null }, "fixture", async () =>
-      Response.json({
-        model: route.model_id,
-        provider: "Parasail",
-        usage: { cost: 0.000153, prompt_tokens: 192, completion_tokens: 446 },
-        choices: [
-          {
-            finish_reason: "stop",
-            message: {
-              role: "assistant",
-              content: JSON.stringify({
-                ...wireAnswer,
-                hint,
-                terms: [{ ...wireAnswer.terms[0], parts }],
-              }),
+    generate(
+      { ...q, selection: null },
+      "fixture",
+      async () =>
+        Response.json({
+          model: route.model_id,
+          provider: "Parasail",
+          usage: { cost: 0.000153, prompt_tokens: 192, completion_tokens: 446 },
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                role: "assistant",
+                content: JSON.stringify({
+                  ...wireAnswer,
+                  hint,
+                  terms: [{ ...wireAnswer.terms[0], parts }],
+                }),
+              },
             },
-          },
-        ],
-      }),
+          ],
+        }),
+      testCandidates,
     );
   expect((await run([1, 5])).answer).toEqual(answer);
   expect((await run([1, 5, 1])).answer).toEqual(answer);
@@ -955,15 +1075,29 @@ it("AI-16 · staging QA requires fixed word, explicit consent, verified actor an
   expect(prompt).toContain("anrufen");
   expect(prompt).not.toMatch(/einsteigen|stieg|Zug/);
   const fields = body.response_format.json_schema.schema.properties;
-  expect(fields.focus.required).toContain("pos");
-  expect(fields.terms.items.properties.english.description).toContain("gloss");
+  expect(fields.focus.required).toContain("senseId");
+  expect(fields.terms.items.required).toContain("entryId");
   expect(fields.strongerHint.description).toContain("together");
   expect((await send(post(q, { "x-lesy-qa": "sample" }), cfg)).ok).toBe(false);
 });
 it("AI-17 · preserve a selected separable verb despite duplicate IDs and overlapping glosses", async () => {
   const verb = wireAnswer.terms[0];
-  const particle = { ...verb, lemma: "ein", parts: [5] };
-  const noun = { ...verb, lemma: "der Zug", parts: [4] };
+  const particle = { ...verb, parts: [5] };
+  const noun = {
+    entryId: "de_578ce32f1c35285a",
+    senseId: "ds_06fdb133fc59ad32",
+    german: "Ein Schienenfahrzeug mit mehreren Wagen.",
+    parts: [4],
+  };
+  const nounAnswer = {
+    lemma: "der Zug",
+    pos: "noun",
+    english:
+      "train (multiple vehicles one behind the other, particularly travelling on rails)",
+    german: noun.german,
+    senseId: noun.senseId,
+    parts: [{ id: 4, form: "Zug" }],
+  };
   const repeated = { ...verb, parts: [1, 1, 5, 5] };
   for (const terms of [
     [particle, repeated, verb, noun],
@@ -975,7 +1109,7 @@ it("AI-17 · preserve a selected separable verb despite duplicate IDs and overla
     expect(response.status).toBe(200);
     expect((await response.json()).answer.terms).toEqual([
       answer.terms[0],
-      { ...noun, parts: [{ id: 4, form: "Zug" }] },
+      nounAnswer,
     ]);
     expect(calls.filter((c) => c === "dispatch")).toHaveLength(1);
   }
@@ -999,7 +1133,12 @@ it("AI-19 · bind the exact selection independently of vocabulary and reject gue
   const { provider, send } = harness();
   provider.output = JSON.stringify({
     ...wordReply,
-    focus: { ...focus, lemma: "steigen", partner: "" },
+    focus: {
+      ...focus,
+      entryId: "de_754878a9029f8905",
+      senseId: "ds_88e5224dab78610d",
+      partner: "",
+    },
   });
   const result = await send(post(repeated));
   expect((await result.json()).answer.terms[0].parts).toEqual([
@@ -1036,7 +1175,7 @@ it("AI-20 · keep the word gloss independent of a complete sentence across the w
   const { send, provider } = harness();
   const response = {
     ...wordReply,
-    focus: { ...focus, english: "to get on" },
+    focus: { ...focus },
     translation: "He got on the train.",
   };
   provider.output = JSON.stringify(response);
@@ -1045,9 +1184,12 @@ it("AI-20 · keep the word gloss independent of a complete sentence across the w
     { ...q, selection: null },
     JSON.parse(JSON.stringify(received)),
   );
-  expect(restored.terms[0].english).toBe("to get on");
+  expect(restored.terms[0].english).toBe("to get in or on");
   expect(restored.translation).toBe("He got on the train.");
-  for (const translation of ["to get on", " To  GET ON. "]) {
+  for (const translation of [
+    "to get in or on",
+    " To  GET IN OR ON. ",
+  ]) {
     provider.output = JSON.stringify({ ...response, translation });
     expect((await send()).status).toBe(502);
     expect(() =>
@@ -1247,9 +1389,9 @@ it("AI-22 AI-26 · joined participle stays on its exact occurrence even with a l
       r.headers.delete("authorization");
       provider.output = JSON.stringify({
         focus: {
-          lemma: "aufhören",
+          entryId: "de_5b31bfd2e4f7ad50",
+          senseId: "ds_43119d4cb775e118",
           german: "zu Ende sein",
-          english: "to stop",
           source: "aufgehört",
           partner,
         },
@@ -1264,8 +1406,10 @@ it("AI-22 AI-26 · joined participle stays on its exact occurrence even with a l
       const { answer: result } = await response.json();
       expect(result.terms[0]).toEqual({
         lemma: "aufhören",
+        pos: "verb",
         german: "zu Ende sein",
-        english: "to stop",
+        english: "to stop; to quit; to cease",
+        senseId: "ds_43119d4cb775e118",
         parts: [{ id: 11, form: "aufgehört" }],
       });
       expect(result.translation).toContain("the rain had stopped");
@@ -1283,9 +1427,9 @@ it("AI-27 · malformed optional parts never erase valid imported word or paragra
     "Am Morgen öffnete Lina das Fenster. Sie sah, dass der Regen aufgehört hatte, und machte sich auf den Weg zur Arbeit.";
   const start = paragraph.indexOf("aufgehört");
   const valid = {
-    lemma: "der Regen",
+    entryId: "de_3d70771706694328",
+    senseId: "ds_9e57e5faae3dfed2",
     german: "Wasser aus den Wolken",
-    english: "rain",
     parts: [10],
   };
   const core = {
@@ -1309,17 +1453,17 @@ it("AI-27 · malformed optional parts never erase valid imported word or paragra
         ...(selection
           ? {
               focus: {
-                lemma: "aufhören",
+                entryId: "de_5b31bfd2e4f7ad50",
+                senseId: "ds_43119d4cb775e118",
                 source: "aufgehört",
                 partner: "",
                 german: "zu Ende sein",
-                english: "to stop",
               },
             }
           : {}),
         terms: [
           { ...valid, parts },
-          { ...valid, parts: [4], english: "<unsafe>" },
+          { ...valid, parts: [4], german: "<unsafe>" },
           valid,
         ],
       });
@@ -1327,7 +1471,7 @@ it("AI-27 · malformed optional parts never erase valid imported word or paragra
       expect(res.status).toBe(200);
       const result = (await res.json()).answer;
       expect(result).toMatchObject(core);
-      expect(result.terms.map((t: typeof valid) => t.lemma)).toEqual(
+      expect(result.terms.map((t: { lemma: string }) => t.lemma)).toEqual(
         selection ? ["aufhören", "der Regen"] : ["der Regen"],
       );
       expect(result.terms.at(-1).parts).toEqual([{ id: 10, form: "Regen" }]);

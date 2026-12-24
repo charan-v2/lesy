@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node server/preflight.ts",
+    "build": "python3 server/dictionary/verify_package.py && vite build && python3 server/dictionary/verify_package.py --client-dir dist && node server/preflight.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
     "e2e": "playwright test",

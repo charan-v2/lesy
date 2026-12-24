@@ -67,6 +67,7 @@ export function Qa() {
         key={String(whole)}
         bookId="qa-quality-v4"
         selection={{ passage: qaPassage, ...qaSelection, whole }}
+        dictionaryFirst={false}
       />
       <Account />
     </section>

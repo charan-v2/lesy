@@ -273,6 +273,77 @@ summary {
 .paragraph-sheet .content {
   flex: 1;
 }
+.dictionary-card {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #e1e6dc;
+  border-radius: 14px;
+  background: #fafbf7;
+}
+.dictionary-entry + .dictionary-entry {
+  border-top: 1px solid #e1e6dc;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.dictionary-card .definition {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dictionary-card .definition strong {
+  font-size: 21px;
+  letter-spacing: -0.3px;
+}
+.dictionary-card .definition small,
+.dictionary-forms {
+  color: #647366;
+}
+.dictionary-forms {
+  margin: 4px 0;
+  font: 13px/1.45 system-ui;
+}
+.dictionary-card ul {
+  margin: 8px 0;
+  padding-inline-start: 20px;
+  font: 15px/1.5 system-ui;
+}
+.dictionary-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  border-top: 1px solid #e1e6dc;
+  padding-top: 8px;
+  color: #758076;
+  font: 10px/1.4 system-ui;
+}
+.dictionary-attribution a {
+  color: #647366;
+}
+.dictionary-attribution details {
+  flex-basis: 100%;
+}
+.dictionary-attribution summary {
+  font-size: 11px;
+  line-height: 28px;
+}
+.dictionary-privacy {
+  margin: -8px 2px 12px;
+  color: #758076;
+  font: 12px/1.4 system-ui;
+}
+.contextual-help {
+  border-top: 1px solid #dfe4da;
+  padding-top: 8px;
+}
+.contextual-help > button {
+  color: #52665b;
+  background: transparent;
+  padding-inline: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 dialog summary,
 dialog button {
   -webkit-tap-highlight-color: transparent;

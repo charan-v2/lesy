@@ -1,0 +1,18 @@
+{
+  "datasetVersion": "enwiktionary-2026-10-01-kaikki-2026-10-30",
+  "sourceName": "English Wiktionary (German entries via Kaikki.org / Wiktextract)",
+  "sourceUrl": "https://kaikki.org/dictionary/German/kaikki.org-dictionary-German.jsonl.gz",
+  "rawFallbackUrl": "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz",
+  "sourceDumpDate": "2026-10-01",
+  "sourceExtractedDate": "2026-10-30",
+  "sourceBytes": 99294210,
+  "sourceSha256": "e16ea346863a1d0bc9e0533f83015b3847ec8b0a065ad2620b76a19bb005b520",
+  "sourceEtag": "\"6ae524be-5eb1c02\"",
+  "wiktextractCommit": "19f9a3006a405fb7bfb40193dca41c7117a009a5",
+  "wikitextprocessorCommit": "6f96ddf5f3466707f1869fe6618390fd77dfd109",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "attribution": "German dictionary entries from English Wiktionary contributors (dump 2026-10-01), extracted by Kaikki.org / Wiktextract (2026-10-30), licensed under CC BY-SA 4.0 (also GFDL per Wiktionary terms).",
+  "sourceNotice": "https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+  "citation": "Tatu Ylonen (2022), Wiktextract: Wiktionary as Machine-Readable Structured Data, LREC 2022, pp. 1317-1325. https://kaikki.org/dictionary/German/"
+}

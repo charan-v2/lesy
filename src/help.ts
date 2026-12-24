@@ -36,6 +36,7 @@ const term = z.strictObject({
     .optional(),
   german: z.string(),
   english: z.string(),
+  senseId: z.string().regex(/^ds_[0-9a-f]{16}$/).optional(),
   parts: z.array(
     z.strictObject({ id: z.int().nonnegative(), form: z.string() }),
   ),
@@ -126,6 +127,57 @@ export function validate(q: Query, raw: unknown) {
   )
     throw new InvalidAnswer("hints");
   return result;
+}
+
+export function termForWord(a: Answer, id: number, form: string) {
+  const exact = a.terms.find((t) => t.parts.some((part) => part.id === id));
+  if (exact) return exact;
+  return a.terms.find(
+    (t) =>
+      !!t.senseId && t.parts.some((part) => part.form === form),
+  );
+}
+
+export function mergeAnswers(
+  existing: Answer,
+  incoming: Answer,
+  focusId?: number,
+): Answer {
+  const terms = [...existing.terms];
+  const focus =
+    focusId === undefined
+      ? undefined
+      : incoming.terms.find((term) =>
+          term.parts.some((part) => part.id === focusId),
+        );
+  if (focus) {
+    const focusParts = new Set(focus.parts.map((part) => part.id));
+    for (let i = terms.length - 1; i >= 0; i--) {
+      if (terms[i].parts.some((part) => focusParts.has(part.id)))
+        terms.splice(i, 1);
+    }
+    if (terms.length >= 6) terms.pop();
+    terms.push(focus);
+  }
+  const usedParts = new Set(
+    terms.flatMap((t) => t.parts.map((part) => part.id)),
+  );
+  const usedSenses = new Set(
+    terms.flatMap((t) => (t.senseId ? [t.senseId] : [])),
+  );
+  for (const term of incoming.terms) {
+    if (
+      terms.length >= 6 ||
+      term === focus ||
+      (term.senseId && usedSenses.has(term.senseId)) ||
+      term.parts.some((part) => usedParts.has(part.id))
+    )
+      continue;
+    terms.push(term);
+    for (const part of term.parts) usedParts.add(part.id);
+    if (term.senseId) usedSenses.add(term.senseId);
+  }
+  return { ...existing, terms };
 }
 
 const filler = new Set(

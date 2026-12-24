@@ -16,22 +16,29 @@ import {
   consent,
   limit,
   target,
+  tokens,
   validate,
+  mergeAnswers,
+  termForWord,
   type Answer,
   type Query,
 } from "./help";
+import {
+  lookupDictionary,
+  type DictionaryEntry,
+  type DictionaryResponse,
+} from "./dictionary";
 
 type Hit = { passage: Passage; start: number; end: number; whole: boolean };
-function termAt(a: Answer, id: number) {
-  return a.terms.find((t) => t.parts.some((part) => part.id === id));
-}
 function Result({
   answer,
   word,
+  wordForm,
   tab,
 }: {
   answer: Answer;
   word: number | null;
+  wordForm?: string;
   tab: string;
 }) {
   if (word === null && tab === "Hints")
@@ -50,8 +57,16 @@ function Result({
         <p>{answer.translation}</p>
       </div>
     );
+  const focused =
+    word === null || wordForm === undefined
+      ? undefined
+      : termForWord(answer, word, wordForm);
   const terms =
-    word === null ? vocabulary(answer.terms) : [termAt(answer, word)!];
+    word === null
+      ? vocabulary(answer.terms)
+      : focused
+        ? [focused]
+        : [];
   if (!terms.length)
     return <p>No vocabulary matches. Hints and Translation are available.</p>;
 
@@ -190,10 +205,13 @@ function Help({
       </div>
     );
   const answers = cache.answers;
+  const wordForm = word === null ? undefined : tokens(q)[word].segment;
   const answer =
     word === null
       ? answers[0]
-      : answers.find((a) => termAt(a, word!) !== undefined);
+      : answers.find(
+          (a) => wordForm && termForWord(a, word, wordForm) !== undefined,
+        );
   async function send(agree = false) {
     if (!session || !cache || answer) return;
     automatic.current = false;
@@ -220,7 +238,16 @@ function Help({
       const result = validate(q, data.answer);
       if (!finish(meter)) return;
       dismissTip();
-      const updated = [...cache.answers, result];
+      const updated = cache.answers.length
+        ? [
+            mergeAnswers(
+              cache.answers[0],
+              result,
+              word === null ? undefined : word,
+            ),
+            ...cache.answers.slice(1),
+          ]
+        : [result];
       try {
         sessionStorage.setItem(cache.key, JSON.stringify(updated));
       } catch {
@@ -234,7 +261,7 @@ function Help({
   return (
     <Account>
       {answer ? (
-        <Result answer={answer} word={word} tab={tab} />
+        <Result answer={answer} word={word} wordForm={wordForm} tab={tab} />
       ) : busy || quota?.code === "busy" ? (
         <div role="status">Preparing reading help…</div>
       ) : cooldown ? (
@@ -268,10 +295,12 @@ function Help({
           {guest ? (
             !remembered && (
               <div>
-                Allow this and future help requests in this browser. When you
-                double-tap, hold or choose help in a sample or imported book,
-                OpenRouter and Parasail receive the current paragraph and any
-                selected word. The rest stays here. Withdraw consent in User.
+                Allow this and future AI help requests in this browser. When
+                you choose AI help in a sample or imported book, OpenRouter and
+                Parasail receive the current paragraph and any selected word.
+                Ordinary dictionary lookup sends only the selected word to
+                Lesy’s dictionary; the passage stays here. Withdraw consent in
+                User.
               </div>
             )
           ) : (
@@ -302,28 +331,184 @@ function Help({
 export function SelectionHelp({
   selection,
   bookId,
+  dictionaryFirst = true,
 }: {
   selection: Hit;
   bookId: string;
+  dictionaryFirst?: boolean;
 }) {
   const { passage, whole, start, end } = selection;
   const [tab, setTab] = useState("Vocabulary");
-  const help = <Help bookId={bookId} selection={selection} tab={tab} />;
-  return whole ? (
+  if (!whole && !dictionaryFirst)
+    return (
+      <div className="content">
+        <p className="excerpt" lang="de">
+          {passage.text.slice(start, end)}
+        </p>
+        <Help bookId={bookId} selection={selection} tab={tab} />
+      </div>
+    );
+  if (!whole)
+    return (
+      <div className="content">
+        <p className="excerpt" lang="de">
+          {passage.text.slice(start, end)}
+        </p>
+        <DictionaryCard word={passage.text.slice(start, end)} />
+        <p className="dictionary-privacy">
+          Only this word is sent to Lesy’s dictionary; the passage stays here.
+        </p>
+        <ContextualHelp bookId={bookId} selection={selection} tab={tab} />
+      </div>
+    );
+  return (
     <ParagraphTabs tab={tab} setTab={setTab}>
-      {help}
+      <Help bookId={bookId} selection={selection} tab={tab} />
       <details className="original">
         <summary>Original paragraph</summary>
         <p lang="de">{passage.text}</p>
       </details>
     </ParagraphTabs>
-  ) : (
-    <div className="content">
-      <p className="excerpt" lang="de">
-        {passage.text.slice(start, end)}
-      </p>
-      {help}
-    </div>
+  );
+}
+
+function ContextualHelp({
+  bookId,
+  selection,
+  tab,
+}: {
+  bookId: string;
+  selection: Hit;
+  tab: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="contextual-help">
+      <button
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? "Hide contextual AI" : "Optional contextual AI"}
+      </button>
+      {open && <Help bookId={bookId} selection={selection} tab={tab} />}
+    </section>
+  );
+}
+
+function posName(pos: DictionaryEntry["pos"]) {
+  const names: Partial<Record<DictionaryEntry["pos"], string>> = {
+    adj: "adjective",
+    adv: "adverb",
+    conj: "conjunction",
+    det: "determiner",
+    intj: "interjection",
+    num: "number",
+    prep: "preposition",
+    pron: "pronoun",
+  };
+  return names[pos] ?? pos.replaceAll("_", " ");
+}
+
+function articles(entry: DictionaryEntry) {
+  if (entry.pos !== "noun" || !entry.gender?.length) return "";
+  return entry.gender
+    .map((gender) => ({ m: "der", f: "die", n: "das" })[gender])
+    .join(" / ");
+}
+
+function DictionaryCard({ word }: { word: string }) {
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState<
+    | { word: string; loading: true }
+    | { word: string; loading: false; result: DictionaryResponse }
+    | { word: string; loading: false; error: true }
+  >({ word, loading: true });
+  useEffect(() => {
+    let active = true;
+    setState({ word, loading: true });
+    void lookupDictionary(word)
+      .then((result) => {
+        if (active) setState({ word, loading: false, result });
+      })
+      .catch(() => {
+        if (active) setState({ word, loading: false, error: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, [word, attempt]);
+
+  if (state.word !== word || state.loading)
+    return <p role="status">Looking up the dictionary…</p>;
+  if ("error" in state)
+    return (
+      <aside role="alert">
+        Dictionary unavailable.
+        <button onClick={() => retry((value) => value + 1)}>Try again</button>
+      </aside>
+    );
+  const { result } = state;
+  return (
+    <section className="dictionary-card" aria-label="German dictionary">
+      {result.found ? (
+        result.entries.map((entry) => (
+          <div className="dictionary-entry" key={entry.id}>
+            <div className="definition">
+              <strong lang="de">{entry.lemma}</strong>
+              <small lang="en">{posName(entry.pos)}</small>
+            </div>
+            {entry.pos === "noun" && (
+              <p lang="en" className="dictionary-forms">
+                {articles(entry) && (
+                  <span lang="de">{articles(entry)} </span>
+                )}
+                {entry.plural?.length ? (
+                  <>
+                    · plural:{" "}
+                    <span lang="de">{entry.plural.join(", ")}</span>
+                  </>
+                ) : null}
+              </p>
+            )}
+            {entry.match === "form" && (
+              <p className="dictionary-forms">
+                Inflected form of <span lang="de">{entry.lemma}</span>
+              </p>
+            )}
+            <ul>
+              {entry.senses.map((sense) => (
+                <li key={sense.id} lang="en">
+                  {sense.gloss}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      ) : (
+        <p>No dictionary entry found.</p>
+      )}
+      <footer className="dictionary-attribution">
+        <span>{result.attribution.text}</span>
+        <a
+          href={result.attribution.licenseUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          CC BY-SA 4.0
+        </a>
+        <details>
+          <summary>Source details</summary>
+          <p>Dataset {result.attribution.datasetVersion}</p>
+          <a
+            href={result.attribution.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Kaikki source
+          </a>
+        </details>
+      </footer>
+    </section>
   );
 }
 const labels = ["Vocabulary", "Hints", "Translation"];

@@ -27,6 +27,11 @@ for (const source of ["Library", "Files"]) {
       )
         return;
       if (
+        r.method() === "POST" &&
+        r.url() === "http://127.0.0.1:5173/api/dictionary"
+      )
+        return;
+      if (
         url.hostname !== "127.0.0.1" ||
         url.pathname.startsWith("/api/") ||
         r.method() !== "GET"
@@ -99,9 +104,12 @@ for (const source of ["Library", "Files"]) {
     const word = page.locator("article p").getByText("Wiege", { exact: true });
     await word.tap();
     await word.tap();
-    await expect(page.getByRole("dialog")).toContainText(
-      "Live help isn’t enabled here",
-    );
+    await expect(
+      page.getByRole("dialog").getByLabel("German dictionary"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("dialog").getByRole("link", { name: "CC BY-SA 4.0" }),
+    ).toBeVisible();
     await page.getByLabel("Close").tap();
     await page.getByLabel("Next page").tap();
     const saved = await count.textContent();
