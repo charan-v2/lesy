@@ -426,6 +426,7 @@ export function SelectionHelp({
         <DictionaryCard
           word={passage.text.slice(start, end)}
           preferredSenseIds={preferredSenseIds}
+          preferAdjective={followsNoun(passage.text, end)}
         />
         <p className="dictionary-privacy">
           Only this word is sent to Lesy’s dictionary; the passage stays here.
@@ -467,12 +468,14 @@ export function SelectionHelp({
 
 function SentenceVocabulary({
   items,
+  sentenceText,
   answer,
   loading,
   failed,
   excludeWord,
 }: {
   items: PrefetchedDictionary[];
+  sentenceText: string;
   answer?: Answer;
   loading: boolean;
   failed: boolean;
@@ -490,12 +493,30 @@ function SentenceVocabulary({
     for (const { word, result } of items) {
       if (word.normalize("NFC") === excludeWord?.normalize("NFC")) continue;
       if (!result?.found) continue;
+      const preferredSenseIds = (answer?.terms ?? []).flatMap((term) =>
+        term.senseId &&
+        term.parts.some((part) => part.form === word) &&
+        result.entries.some((entry) =>
+          entry.senses.some((sense) => sense.id === term.senseId),
+        )
+          ? [term.senseId]
+          : [],
+      );
       const primary =
+        result.entries.find((entry) =>
+          entry.senses.some((sense) => preferredSenseIds.includes(sense.id)),
+        ) ??
         result.entries.find((entry) => entry.match === "direct") ??
         result.entries[0];
       if (!primary) continue;
       const lemma = primary.lemma.normalize("NFC").toLocaleLowerCase("de");
-      let group = groups.get(lemma);
+      let group =
+        groups.get(lemma) ??
+        Array.from(groups.values()).find((candidate) =>
+          candidate.result.entries.some((entry) =>
+            result.entries.some((next) => next.id === entry.id),
+          ),
+        );
       if (!group) {
         group = {
           word,
@@ -528,15 +549,8 @@ function SentenceVocabulary({
           senses: Array.from(senses.values()),
         };
       }
-      for (const term of answer?.terms ?? [])
-        if (
-          term.senseId &&
-          term.parts.some((part) => part.form === word) &&
-          result.entries.some((entry) =>
-            entry.senses.some((sense) => sense.id === term.senseId),
-          )
-        )
-          group.preferredSenseIds.add(term.senseId);
+      for (const senseId of preferredSenseIds)
+        group.preferredSenseIds.add(senseId);
     }
     return Array.from(groups.values());
   }, [items, answer, excludeWord]);
@@ -554,6 +568,7 @@ function SentenceVocabulary({
           key={result.entries[0]?.lemma ?? word}
           word={word}
           prefetched={result}
+          preferAdjective={Array.from(new Intl.Segmenter("de", { granularity: "word" }).segment(sentenceText)).some(part => part.isWordLike && part.segment === word && followsNoun(sentenceText, part.index + part.segment.length))}
           preferredSenseIds={Array.from(preferredSenseIds)}
         />
       ))}
@@ -662,7 +677,7 @@ function SentenceAnalysis({
     cacheKey(bookId, passage, user, sentence)
       .then((baseKey) => {
         if (!active) return;
-        const key = `${baseKey}.sentence-v2`;
+        const key = `${baseKey}.sentence-v3`;
         setCooldown(sentenceHelpCooling(key));
         unsubscribe = subscribeSentenceHelp(key, publishSentence, () => {
           if (!active) return;
@@ -847,6 +862,7 @@ function SentenceAnalysis({
     tab === "Vocabulary" ? (
       <SentenceVocabulary
         items={dictionary}
+        sentenceText={sentenceText}
         answer={currentAnswer}
         loading={dictionaryLoading}
         failed={dictionaryFailed}
@@ -1063,13 +1079,27 @@ function articles(entry: DictionaryEntry) {
     .join(" / ");
 }
 
+function followsNoun(paragraph: string, end: number) {
+  const remaining = paragraph.slice(end);
+  const next = Array.from(
+    new Intl.Segmenter("de", { granularity: "word" }).segment(remaining),
+  ).find((part) => part.isWordLike);
+  return (
+    !!next &&
+    !remaining.slice(0, next.index).trim() &&
+    /^\p{Lu}/u.test(next.segment)
+  );
+}
+
 function DictionaryCard({
   word,
   preferredSenseIds = [],
+  preferAdjective = false,
   prefetched,
 }: {
   word: string;
   preferredSenseIds?: string[];
+  preferAdjective?: boolean;
   prefetched?: DictionaryResponse;
 }) {
   const [attempt, retry] = useState(0);
@@ -1113,7 +1143,17 @@ function DictionaryCard({
     (entry) =>
       preferredSenseIds.length > 0 &&
       entry.senses.some((sense) => preferredSenseIds.includes(sense.id)),
-  ) ?? result.entries.find((entry) => entry.match === "direct") ?? result.entries[0];
+  ) ??
+    (preferAdjective
+      ? result.entries.find((entry) => entry.pos === "adj")
+      : undefined) ??
+    (result.entries.some((entry) => entry.pos === "name")
+      ? result.entries.find(
+          (entry) => entry.pos === "noun" && entry.match === "direct",
+        )
+      : undefined) ??
+    result.entries.find((entry) => entry.match === "direct") ??
+    result.entries[0];
   const primarySense = primaryEntry?.senses.find(
     (sense) => preferredSenseIds.includes(sense.id),
   ) ?? primaryEntry?.senses[0];

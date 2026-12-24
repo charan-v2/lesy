@@ -34,8 +34,58 @@ function ranges(text: string) {
   ).filter((range): range is { start: number; end: number } => !!range);
 }
 
-function dictionaryResponse(word: string, id: number) {
+function dictionaryResponse(word: string, id: number): import("../src/dictionary").DictionaryResponse {
   const garden = word.toLocaleLowerCase("de") === "garten";
+  const lowerWord = word.toLocaleLowerCase("de");
+  if (lowerWord === "zug")
+    return {
+      query: word,
+      found: true,
+      entries: [
+        {
+          id: "de_0000000000000301",
+          lemma: "Zug",
+          pos: "name",
+          match: "direct",
+          senses: [{ id: "ds_0000000000000301", gloss: "a town in Switzerland" }],
+        },
+        {
+          id: "de_0000000000000302",
+          lemma: "Zug",
+          pos: "noun",
+          match: "direct",
+          gender: ["m"],
+          plural: ["Züge"],
+          senses: [{ id: "ds_0000000000000302", gloss: "a train" }],
+        },
+      ],
+      attribution: dictionaryResponse("fixture", 1).attribution,
+    };
+  if (lowerWord === "grüne" || lowerWord === "grüner") {
+    const adjective: import("../src/dictionary").DictionaryEntry = {
+      id: "de_0000000000000401",
+      lemma: "grün",
+      pos: "adj",
+      match: "form",
+      senses: [
+        { id: "ds_0000000000000401", gloss: "green" },
+        { id: "ds_0000000000000402", gloss: "green in color" },
+      ],
+    };
+    const verb: import("../src/dictionary").DictionaryEntry = {
+      id: "de_0000000000000402",
+      lemma: "grünen",
+      pos: "verb",
+      match: "form",
+      senses: [{ id: "ds_0000000000000403", gloss: "to make green" }],
+    };
+    return {
+      query: word,
+      found: true,
+      entries: lowerWord === "grüne" ? [verb, adjective] : [adjective, verb],
+      attribution: dictionaryResponse("fixture", 1).attribution,
+    };
+  }
   return {
     query: word,
     found: true,
@@ -64,9 +114,9 @@ function dictionaryResponse(word: string, id: number) {
             {
               id: `de_${String(id + 200).padStart(16, "0")}`,
               lemma: "der Garten",
-              pos: "noun",
-              match: "direct",
-              gender: ["m"],
+              pos: "noun" as const,
+              match: "direct" as const,
+              gender: ["m" as const],
               plural: ["Gärten"],
               senses: [
                 {
@@ -103,6 +153,7 @@ async function setup(
     stream: "paused" | "error" | "busy" | "immediate";
     quota?: { remaining: number; code: "ok" | "personal"; };
     contextualGarden?: boolean;
+    contextualGrune?: boolean;
   },
 ) {
   const dictionaryCalls: string[] = [];
@@ -133,7 +184,7 @@ async function setup(
     });
   });
   await page.addInitScript(
-    ({ permission, mode, contextualGarden }) => {
+    ({ permission, mode, contextualGarden, contextualGrune }) => {
       localStorage.setItem("lesy.help.permission", permission);
       const browser = window as SentenceWindow;
       const nativeFetch = window.fetch.bind(window);
@@ -203,6 +254,24 @@ async function setup(
                     parts: [{ id: gardenId, form: "Garten" }],
                   },
                 ]
+                : contextualGrune && text.includes("grüne")
+                  ? [
+                      {
+                        lemma: "grün",
+                        pos: "adjective",
+                        german: "Eine Farbe oder deren Ausprägung.",
+                        english: "green",
+                        senseId: "ds_0000000000000402",
+                        parts: [
+                          {
+                            id: wordParts.findIndex(
+                              (word) => word.segment === "grüne",
+                            ),
+                            form: "grüne",
+                          },
+                        ],
+                      },
+                    ]
               : [];
           const second = text.includes("Sie war leer.");
           return {
@@ -268,7 +337,12 @@ async function setup(
         );
       };
     },
-    { permission: consent, mode: options.stream, contextualGarden: options.contextualGarden ?? false },
+    {
+      permission: consent,
+      mode: options.stream,
+      contextualGarden: options.contextualGarden ?? false,
+      contextualGrune: options.contextualGrune ?? false,
+    },
   );
   return dictionaryCalls;
 }
@@ -481,6 +555,52 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   expect(posts).toBe(1);
 });
 
+test("DICT-9 · adjective and common-noun defaults use sentence context", async ({
+  page,
+}) => {
+  await setup(page, { stream: "immediate" });
+  await page.goto("/");
+  await openImported(page, "Die grüne Bahn fährt am Zug vorbei.");
+
+  await tapWord(page, "grüne");
+  let dialog = page.getByRole("dialog");
+  let card = dialog.getByLabel("German dictionary");
+  await expect(card.locator(".dictionary-entry > .definition strong")).toHaveText("grün");
+  await expect(card.locator(".dictionary-entry > .definition small")).toHaveText("adjective");
+  await expect(card.locator(".dictionary-sense")).toHaveText("green");
+  await dialog.getByLabel("Close", { exact: true }).tap();
+
+  await tapWord(page, "Zug");
+  dialog = page.getByRole("dialog");
+  card = dialog.getByLabel("German dictionary");
+  await expect(card.locator(".dictionary-entry > .definition strong")).toHaveText("Zug");
+  await expect(card.locator(".dictionary-entry > .definition small")).toHaveText("noun");
+  await expect(card.locator(".dictionary-sense")).toHaveText("a train");
+  await expect(card.locator(".dictionary-entry > .dictionary-forms").first()).toContainText("der");
+  await expect(card.locator(".dictionary-entry > .dictionary-forms").first()).toContainText("Züge");
+});
+
+test("DICT-9 · contextual preferred sense wins and overlapping dictionary entries render once", async ({
+  page,
+}) => {
+  const text = "Die grüne Bahn und grüner Rasen sind schön.";
+  await setup(page, { stream: "immediate", contextualGrune: true });
+  await page.goto("/");
+  await openImported(page, text);
+  await hold(page, "Die");
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("tab", { name: "Vocabulary" })).toBeVisible();
+  const greenCards = dialog.locator(".dictionary-card").filter({
+    hasText: /green/,
+  });
+  await expect(greenCards).toHaveCount(1);
+  await expect(greenCards.locator(".dictionary-entry > .definition small")).toHaveText("adjective");
+  await expect(greenCards.locator(".dictionary-sense")).toHaveText(
+    "green in color",
+  );
+});
+
 test("DICT-9 · contextual sense updates the selected word card without rerender loops", async ({
   page,
 }) => {
@@ -555,7 +675,7 @@ test("AI-35 · mid-stream failure is not cached and free dictionary vocabulary s
   );
   await expect(dialog.getByRole("alert")).not.toContainText(paragraph);
   const cacheKeys = await page.evaluate(() =>
-    Object.keys(sessionStorage).filter((key) => key.includes(".sentence-v2.")),
+    Object.keys(sessionStorage).filter((key) => key.includes(".sentence-v3.")),
   );
   expect(cacheKeys).toEqual([]);
   await page.getByLabel("Close", { exact: true }).tap();

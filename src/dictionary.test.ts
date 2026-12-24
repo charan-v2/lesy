@@ -108,6 +108,40 @@ const fixtureLines = [
   },
   {
     lang_code: "de",
+    word: "Zug",
+    pos: "name",
+    senses: [{ id: "en-Zug-place-1", glosses: ["a town in Switzerland"] }],
+  },
+  {
+    lang_code: "de",
+    word: "Zug",
+    pos: "noun",
+    senses: [{ id: "en-Zug-train-1", glosses: ["a train"] }],
+    head_templates: [{ args: { "1": "m" } }],
+    forms: [{ form: "Züge", tags: ["plural"] }],
+  },
+  {
+    lang_code: "de",
+    word: "grün",
+    pos: "adj",
+    senses: [{ id: "en-gruen-adj-1", glosses: ["green"] }],
+    forms: [{ form: "grüne", tags: ["inflected"] }],
+  },
+  {
+    lang_code: "de",
+    word: "grünen",
+    pos: "verb",
+    senses: [{ id: "en-gruenen-verb-1", glosses: ["to make green"] }],
+    forms: [{ form: "grüne", tags: ["subjunctive"] }],
+  },
+  {
+    lang_code: "de",
+    word: "seiner",
+    pos: "det",
+    senses: [{ id: "en-seiner-det-1", glosses: ["his, its, their"] }],
+  },
+  {
+    lang_code: "de",
     word: "Bank",
     pos: "noun",
     etymology_number: "1",
@@ -284,6 +318,32 @@ describe("DICT-1 · Online dictionary lookup contract", () => {
     expect(banken.entries[0].senses[0].gloss).toMatch(/financial/);
   });
 
+  it("preserves both grüne inflections and both direct Zug senses in the packaged index", async () => {
+    const grune = dictionaryResponseSchema.parse(
+      await (await getDict("grüne")).json(),
+    );
+    expect(
+      grune.entries.map(({ lemma, pos, match }) => ({ lemma, pos, match })),
+    ).toEqual(
+      expect.arrayContaining([
+        { lemma: "grün", pos: "adj", match: "form" },
+        { lemma: "grünen", pos: "verb", match: "form" },
+      ]),
+    );
+
+    const zug = dictionaryResponseSchema.parse(
+      await (await getDict("Zug")).json(),
+    );
+    expect(
+      zug.entries.map(({ lemma, pos, match }) => ({ lemma, pos, match })),
+    ).toEqual(
+      expect.arrayContaining([
+        { lemma: "Zug", pos: "name", match: "direct" },
+        { lemma: "Zug", pos: "noun", match: "direct" },
+      ]),
+    );
+  });
+
   it("serves requests through the api/dictionary.ts handler entry point", async () => {
     const prev = process.env.LESY_DICTIONARY_DIR;
     process.env.LESY_DICTIONARY_DIR = dictDir;
@@ -403,6 +463,22 @@ describe("DICT-3 · Request bounds, methods, and zero logging", () => {
 });
 
 describe("DICT-8 · Paragraph vocabulary candidates", () => {
+  it("omits declined possessive fillers unless the selected word is explicit", async () => {
+    const text = "Er dankte seiner Schwester für die Hilfe.";
+    const start = text.indexOf("seiner");
+    const unselected = await paragraphCandidates(new DictionaryStore(dictDir), {
+      paragraph: text,
+      selection: null,
+    });
+    expect(unselected.some(({ surface }) => surface === "seiner")).toBe(false);
+
+    const selected = await paragraphCandidates(new DictionaryStore(dictDir), {
+      paragraph: text,
+      selection: { start, end: start + "seiner".length },
+    });
+    expect(selected.some(({ surface }) => surface === "seiner")).toBe(true);
+  });
+
   it("adds only verified combined separable-verb senses to both exact word positions", async () => {
     const candidates = await paragraphCandidates(
       new DictionaryStore(dictDir),
@@ -679,6 +755,27 @@ describe("DICT-6 · Browser lookup privacy, coalescing, and retries", () => {
       expect(words).toContain("Garten");
       await prefetchSentenceDictionary("Er ging bis zum Garten.", ["bis"]);
       expect(words).toContain("bis");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("omits declined possessives from prefetch unless explicitly tapped", async () => {
+    const words: string[] = [];
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const { word } = JSON.parse(String(init?.body)) as { word: string };
+        words.push(word);
+        return new Response(JSON.stringify(response(word)));
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const sentence = "Er dankte seiner Schwester für die Hilfe.";
+      await prefetchSentenceDictionary(sentence);
+      expect(words).not.toContain("seiner");
+      await prefetchSentenceDictionary(sentence, ["seiner"]);
+      expect(words).toContain("seiner");
     } finally {
       vi.unstubAllGlobals();
     }

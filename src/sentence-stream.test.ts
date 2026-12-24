@@ -585,6 +585,8 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
         ],
       },
     });
+    if (first.type !== "sentence") throw new Error("Expected sentence event");
+    expect(first.answer.terms.length).toBeLessThanOrEqual(3);
     expect(complete).toMatchObject({
       type: "complete",
       allowance: { remaining: 29, code: "ok" },
@@ -615,7 +617,13 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     expect(body.thinking).toBeUndefined();
     expect(body.tools).toBeUndefined();
     expect(body.messages[0].content).toContain("Analyze ONLY selectedSentence");
-    expect(body.messages[0].content).toContain("Each hint must quote exact German words");
+    expect(body.messages[0].content).toContain("First give an actionable attention cue");
+    expect(body.messages[0].content).toContain("one to three");
+    expect(body.messages[0].content).toContain("concise English example");
+    expect(
+      body.response_format.json_schema.schema.properties.selected.properties
+        .terms.maxItems,
+    ).toBe(3);
     expect(JSON.parse(body.messages[1].content)).toMatchObject({
       paragraph,
       selectedSentence: { start: s1.start, end: s1.end },
