@@ -8,7 +8,7 @@ Help a learner work out the German in a book independently, while keeping their 
 
 1. Open a DRM-free, reflowable German EPUB. Read in pages and return to the last location.
 2. Double-tap a word. Read a short definition in simple German, with English available on request. Recognize multiword expressions and separated verb parts.
-3. Hold a paragraph. Scan likely unfamiliar vocabulary, expand for more words, or switch to Hints or Translation in any order.
+3. Hold a sentence. See useful dictionary vocabulary, then switch to Hints or Translation in any order.
 4. Ask for a stronger hint when necessary. Explain language, idioms and likely tone. Leave character motives and literary conclusions open.
 5. Check an interpretation with a natural English translation. Dismiss help without losing the page.
 

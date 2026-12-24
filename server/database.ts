@@ -7,6 +7,14 @@ export type Database = {
     values: (string | null)[],
   ) => Promise<{ rows: Record<string, unknown>[] }>;
 };
+const pendingStreams = new WeakMap<Response, Promise<unknown>>();
+export function trackStreamResponse(
+  response: Response,
+  finished: Promise<unknown>,
+): Response {
+  pendingStreams.set(response, finished);
+  return response;
+}
 export async function withDatabase(
   connection: string | undefined,
   project: string,
@@ -57,7 +65,16 @@ export async function withDatabase(
         return client.query(sql, values);
       },
     };
-    return await run(db);
+    const response = await run(db);
+    const finished = pendingStreams.get(response);
+    if (finished && client) {
+      const activeClient = client;
+      client = undefined;
+      void finished.finally(() => {
+        void activeClient.end().catch(() => {});
+      });
+    }
+    return response;
   } catch (error) {
     const code =
       error instanceof Error && "code" in error ? String(error.code) : "";

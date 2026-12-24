@@ -1,5 +1,13 @@
 import { allowHelp, permitted, dismissTip } from "./preferences";
-import { useRef, useState, useId, useEffect, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useId,
+  useEffect,
+  type ReactNode,
+} from "react";
 import type { Passage } from "./reader";
 import {
   Account,
@@ -8,6 +16,7 @@ import {
   cachePrefix,
   helpRequest,
   refresh,
+  sentenceHelpRequest,
 } from "./account";
 import {
   vocabulary,
@@ -25,11 +34,36 @@ import {
 } from "./help";
 import {
   lookupDictionary,
+  prefetchSentenceDictionary,
   type DictionaryEntry,
   type DictionaryResponse,
+  type PrefetchedDictionary,
 } from "./dictionary";
+import {
+  clearSentenceHelpFailure,
+  coalesceSentenceHelp,
+  cachedSentenceHelp,
+  parseSentenceStream,
+  readSentenceHelpError,
+  rememberSentenceHelp,
+  sentenceHelpCooling,
+  sentenceHelpFailed,
+  sentenceHelpInFlight,
+  subscribeSentenceHelp,
+  validateSentenceBundle,
+  SentenceHelpError,
+  type SentenceAnswer,
+  type SentenceBundle,
+} from "./sentenceHelp";
 
-type Hit = { passage: Passage; start: number; end: number; whole: boolean };
+type Hit = {
+  passage: Passage;
+  start: number;
+  end: number;
+  whole: boolean;
+  sentence: { start: number; end: number };
+  explicitWords?: string[];
+};
 function Result({
   answer,
   word,
@@ -125,6 +159,7 @@ function Help({
     user: string;
     answers: Answer[];
   }>();
+  const [streamed, setStreamed] = useState<SentenceAnswer[]>([]);
   const q: Query = {
     paragraph: passage.text,
     selection: whole ? null : { start, end },
@@ -339,6 +374,27 @@ export function SelectionHelp({
 }) {
   const { passage, whole, start, end } = selection;
   const [tab, setTab] = useState("Vocabulary");
+  const [preferredSenseIds, setPreferredSenseIds] = useState<string[]>([]);
+  const contextualAnswer = useCallback(
+    (answer: Answer) => {
+      const index = target({
+        paragraph: passage.text,
+        selection: { start, end },
+      });
+      const next = answer.terms.flatMap((term) =>
+        term.senseId && term.parts.some((part) => part.id === index)
+          ? [term.senseId]
+          : [],
+      );
+      setPreferredSenseIds((current) =>
+        current.length === next.length &&
+        current.every((sense, position) => sense === next[position])
+          ? current
+          : next,
+      );
+    },
+    [passage.text, start, end],
+  );
   if (!whole && !dictionaryFirst)
     return (
       <div className="content">
@@ -354,16 +410,40 @@ export function SelectionHelp({
         <p className="excerpt" lang="de">
           {passage.text.slice(start, end)}
         </p>
-        <DictionaryCard word={passage.text.slice(start, end)} />
+        <DictionaryCard
+          word={passage.text.slice(start, end)}
+          preferredSenseIds={preferredSenseIds}
+        />
         <p className="dictionary-privacy">
           Only this word is sent to Lesy’s dictionary; the passage stays here.
         </p>
-        <ContextualHelp bookId={bookId} selection={selection} tab={tab} />
+        <ContextualHelp
+          bookId={bookId}
+          selection={selection}
+          tab={tab}
+          onAnswer={contextualAnswer}
+        />
       </div>
+    );
+  if (!dictionaryFirst)
+    return (
+      <ParagraphTabs tab={tab} setTab={setTab}>
+        <p className="excerpt" lang="de">
+          {passage.text.slice(selection.sentence.start, selection.sentence.end)}
+        </p>
+        <Help bookId={bookId} selection={selection} tab={tab} />
+        <details className="original">
+          <summary>Original paragraph</summary>
+          <p lang="de">{passage.text}</p>
+        </details>
+      </ParagraphTabs>
     );
   return (
     <ParagraphTabs tab={tab} setTab={setTab}>
-      <Help bookId={bookId} selection={selection} tab={tab} />
+      <p className="excerpt" lang="de">
+        {passage.text.slice(selection.sentence.start, selection.sentence.end)}
+      </p>
+      <SentenceAnalysis bookId={bookId} selection={selection} tab={tab} />
       <details className="original">
         <summary>Original paragraph</summary>
         <p lang="de">{passage.text}</p>
@@ -372,14 +452,553 @@ export function SelectionHelp({
   );
 }
 
-function ContextualHelp({
+function SentenceVocabulary({
+  items,
+  answer,
+  loading,
+  failed,
+  excludeWord,
+}: {
+  items: PrefetchedDictionary[];
+  answer?: Answer;
+  loading: boolean;
+  failed: boolean;
+  excludeWord?: string;
+}) {
+  const entries = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        word: string;
+        result: DictionaryResponse;
+        preferredSenseIds: Set<string>;
+      }
+    >();
+    for (const { word, result } of items) {
+      if (word.normalize("NFC") === excludeWord?.normalize("NFC")) continue;
+      if (!result?.found) continue;
+      const primary =
+        result.entries.find((entry) => entry.match === "direct") ??
+        result.entries[0];
+      if (!primary) continue;
+      const lemma = primary.lemma.normalize("NFC").toLocaleLowerCase("de");
+      let group = groups.get(lemma);
+      if (!group) {
+        group = {
+          word,
+          result: { ...result, entries: [] },
+          preferredSenseIds: new Set(),
+        };
+        groups.set(lemma, group);
+      }
+      for (const entry of result.entries) {
+        const existing = group.result.entries.find(
+          (candidate) => candidate.id === entry.id,
+        );
+        if (!existing) {
+          group.result.entries.push(entry);
+          continue;
+        }
+        const senses = new Map(
+          existing.senses.map((sense) => [sense.id, sense]),
+        );
+        for (const sense of entry.senses)
+          if (!senses.has(sense.id)) senses.set(sense.id, sense);
+        group.result.entries[
+          group.result.entries.indexOf(existing)
+        ] = {
+          ...existing,
+          match:
+            existing.match === "direct" || entry.match === "direct"
+              ? "direct"
+              : "form",
+          senses: Array.from(senses.values()),
+        };
+      }
+      for (const term of answer?.terms ?? [])
+        if (
+          term.senseId &&
+          term.parts.some((part) => part.form === word) &&
+          result.entries.some((entry) =>
+            entry.senses.some((sense) => sense.id === term.senseId),
+          )
+        )
+          group.preferredSenseIds.add(term.senseId);
+    }
+    return Array.from(groups.values());
+  }, [items, answer, excludeWord]);
+  const additionalItems = excludeWord
+    ? items.filter(
+        ({ word }) => word.normalize("NFC") !== excludeWord.normalize("NFC"),
+      )
+    : items;
+  if (!additionalItems.length && loading)
+    return <p role="status">Finding dictionary vocabulary…</p>;
+  return (
+    <div className="sentence-vocabulary">
+      {entries.map(({ word, result, preferredSenseIds }) => (
+        <DictionaryCard
+          key={result.entries[0]?.lemma ?? word}
+          word={word}
+          prefetched={result}
+          preferredSenseIds={Array.from(preferredSenseIds)}
+        />
+      ))}
+      {loading && <p role="status">Finding more dictionary vocabulary…</p>}
+      {failed && (
+        <aside role="alert">
+          Some dictionary entries are temporarily unavailable.
+        </aside>
+      )}
+      {!loading && !failed && entries.length === 0 && !excludeWord && (
+        <p>No dictionary entries were found for this sentence.</p>
+      )}
+    </div>
+  );
+}
+
+function SentenceAnalysis({
   bookId,
   selection,
   tab,
+  automatic = true,
+  onAnswer,
 }: {
   bookId: string;
   selection: Hit;
   tab: string;
+  automatic?: boolean;
+  onAnswer?: (answer: Answer) => void;
+}) {
+  const { passage, whole, start, end, sentence } = selection;
+  const { session, quota, busy, error } = useAccount();
+  const [problem, report] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
+  const automaticSent = useRef(false);
+  const [cacheReady, setCacheReady] = useState(false);
+  const [cache, setCache] = useState<{
+    key: string;
+    user: string;
+    bundle?: SentenceBundle;
+  }>();
+  const [streamed, setStreamed] = useState<SentenceAnswer[]>([]);
+  const [dictionary, setDictionary] = useState<PrefetchedDictionary[]>([]);
+  const [dictionaryLoading, setDictionaryLoading] = useState(true);
+  const [dictionaryFailed, setDictionaryFailed] = useState(false);
+  const user = session?.user.id;
+  const query: Query = {
+    paragraph: passage.text,
+    selection: whole ? null : { start, end },
+  };
+  const oversize = query.paragraph.length > limit;
+  let word: number | null;
+  try {
+    if (oversize || /[\r\n\u2028\u2029]/.test(query.paragraph)) throw Error();
+    word = target(query);
+  } catch {
+    word = null;
+  }
+  const sentenceText = passage.text.slice(sentence.start, sentence.end);
+  const explicitWords = Array.from(
+    new Set([
+      ...(selection.explicitWords ?? []),
+      ...(!whole ? [passage.text.slice(start, end)] : []),
+    ]),
+  );
+  const explicitKey = JSON.stringify(explicitWords);
+  const publishSentence = useCallback((sentence: SentenceAnswer) => {
+    setStreamed((current) => {
+      const index = current.findIndex(
+        (item) => item.start === sentence.start && item.end === sentence.end,
+      );
+      if (index < 0) return [...current, sentence];
+      return current.map((item, i) => (i === index ? sentence : item));
+    });
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setDictionary([]);
+    setDictionaryLoading(true);
+    setDictionaryFailed(false);
+    void prefetchSentenceDictionary(sentenceText, explicitWords).then(
+      (items) => {
+        if (!active) return;
+        setDictionary(items);
+        setDictionaryLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setDictionaryFailed(true);
+        setDictionaryLoading(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [sentenceText, explicitKey, start, end, whole]);
+
+  useEffect(() => {
+    if (!user || oversize) {
+      setCache(undefined);
+      setCacheReady(true);
+      return;
+    }
+    let active = true;
+    let unsubscribe = () => {};
+    setCacheReady(false);
+    cacheKey(bookId, passage, user)
+      .then((baseKey) => {
+        if (!active) return;
+        const key = baseKey + ".sentence-v1";
+        setCooldown(sentenceHelpCooling(key));
+        unsubscribe = subscribeSentenceHelp(key, publishSentence, () => {
+          if (!active) return;
+          report(true);
+          if (sentenceHelpCooling(key)) setCooldown(true);
+        });
+        const remembered = cachedSentenceHelp(key);
+        if (remembered) {
+          setCache({ key, user, bundle: remembered });
+          setCacheReady(true);
+          return;
+        }
+        let bundle: SentenceBundle | undefined;
+        try {
+          const raw = sessionStorage.getItem(key);
+          if (raw)
+            bundle = validateSentenceBundle(
+              passage.text,
+              sentence,
+              JSON.parse(raw),
+            );
+        } catch {
+          sessionStorage.removeItem(key);
+        }
+        setCache({ key, user, bundle });
+        setCacheReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        report(true);
+        setCacheReady(true);
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [
+    user,
+    bookId,
+    passage,
+    sentence.start,
+    sentence.end,
+    busy,
+    oversize,
+    publishSentence,
+  ]);
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setCooldown(false), 60000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const guest = !!session && "guest" in session;
+  const remembered = guest && permitted();
+  const completeAnswer = cache?.bundle?.sentences.find(
+    (item) => item.start === sentence.start && item.end === sentence.end,
+  )?.answer;
+  const streamedAnswer = streamed.find(
+    (item) => item.start === sentence.start && item.end === sentence.end,
+  )?.answer;
+  const wordForm =
+    word === null ? undefined : tokens(query)[word]?.segment;
+  const answer = completeAnswer ?? streamedAnswer;
+  const focused =
+    word === null || wordForm === undefined
+      ? undefined
+      : answer
+        ? termForWord(answer, word, wordForm)
+        : undefined;
+  const uncoveredWord =
+    word !== null &&
+    wordForm !== undefined &&
+    !!completeAnswer &&
+    !termForWord(completeAnswer, word, wordForm);
+  useEffect(() => {
+    if (answer) onAnswer?.(answer);
+  }, [answer, onAnswer]);
+
+  async function send(agree = false, retry = false) {
+    if (!session || !cache || completeAnswer) return;
+    if (sentenceHelpCooling(cache.key)) {
+      setCooldown(true);
+      report(true);
+      return;
+    }
+    if (!retry && sentenceHelpFailed(cache.key)) {
+      report(true);
+      return;
+    }
+    if (guest && !agree && !permitted()) return;
+    const finish = begin(session);
+    if (!finish) return;
+    if (retry) clearSentenceHelpFailure(cache.key);
+    if (guest && agree) allowHelp(true);
+    report(false);
+    setStreamed([]);
+    try {
+      const request = {
+        ...query,
+        sentence,
+      };
+      const bundle = await coalesceSentenceHelp(
+        cache.key,
+        async (publish) => {
+          const response = await sentenceHelpRequest(session, request, {
+            "x-lesy-consent": consent,
+            "idempotency-key": crypto.randomUUID(),
+          });
+          if (!response.ok) await readSentenceHelpError(response);
+          return parseSentenceStream(
+            response,
+            passage.text,
+            sentence,
+            publish,
+          );
+        },
+        publishSentence,
+      );
+      if (!finish(bundle.allowance)) return;
+      rememberSentenceHelp(cache.key, bundle);
+      try {
+        sessionStorage.setItem(cache.key, JSON.stringify(bundle));
+      } catch {
+        /* The visible result remains usable. */
+      }
+      dismissTip();
+      setCache({ ...cache, bundle });
+    } catch (reason) {
+      const failure =
+        reason instanceof Error ? reason : new Error("Sentence help failed");
+      const meter =
+        failure instanceof SentenceHelpError ? failure.allowance : undefined;
+      if (finish(meter)) {
+        report(true);
+        if (failure instanceof SentenceHelpError && failure.providerBusy)
+          setCooldown(true);
+      }
+    }
+  }
+
+  useEffect(() => {
+    const canAutomaticallySend =
+      automatic &&
+      remembered &&
+      !automaticSent.current &&
+      cacheReady &&
+      cache &&
+      !cache.bundle &&
+      quota?.code === "ok" &&
+      quota.remaining > 0 &&
+      !sentenceHelpFailed(cache.key) &&
+      !sentenceHelpCooling(cache.key) &&
+      !problem &&
+      !error &&
+      !oversize;
+    if (canAutomaticallySend && cache) {
+      if (busy) {
+        if (sentenceHelpInFlight(cache.key)) automaticSent.current = true;
+        return;
+      }
+      automaticSent.current = true;
+      void send();
+    }
+  }, [
+    automatic,
+    remembered,
+    busy,
+    cacheReady,
+    cache,
+    quota,
+    problem,
+    error,
+    oversize,
+  ]);
+
+  const currentAnswer = answer;
+  const dictionaryContent =
+    tab === "Vocabulary" ? (
+      <SentenceVocabulary
+        items={dictionary}
+        answer={currentAnswer}
+        loading={dictionaryLoading}
+        failed={dictionaryFailed}
+        excludeWord={!whole ? passage.text.slice(start, end) : undefined}
+      />
+    ) : null;
+  if (!session)
+    return (
+      <>
+        {dictionaryContent}
+        <Account />
+      </>
+    );
+  if (oversize)
+    return (
+      <>
+        {dictionaryContent}
+        <div className="notice">
+          Select a paragraph of up to {limit} characters with readable words.
+        </div>
+      </>
+    );
+
+  return (
+    <Account>
+      {dictionaryContent}
+      {problem &&
+        !cooldown &&
+        !(cache && sentenceHelpCooling(cache.key)) && (
+        <aside role="alert">
+          Couldn’t get a complete explanation. Dictionary vocabulary remains
+          available; try again when ready.
+        </aside>
+        )}
+      {currentAnswer ? (
+        <>
+          {(cooldown || (cache && sentenceHelpCooling(cache.key))) && (
+            <aside role="alert">
+              The AI service is busy. Your daily allowance is unchanged. Please
+              wait a minute before trying again.
+            </aside>
+          )}
+          {uncoveredWord && !focused && (
+            <p>
+              This word isn’t in the saved explanation. The dictionary entry
+              remains available.
+            </p>
+          )}
+          {uncoveredWord && quota?.code === "shared" && (
+            <aside>
+              The shared reading budget is used up. You can still read and use
+              saved help.
+            </aside>
+          )}
+          {uncoveredWord && quota?.remaining === 0 && (
+            <aside>
+              You’ve used today’s 30 lookups. Try again at midnight in Berlin.
+            </aside>
+          )}
+          {tab === "Vocabulary" ? (
+          whole ? (
+            <Result
+              answer={currentAnswer}
+              word={null}
+              tab={tab}
+            />
+          ) : focused ? (
+            <Result
+              answer={currentAnswer}
+              word={word}
+              wordForm={wordForm}
+              tab={tab}
+            />
+          ) : null
+        ) : (
+          <Result answer={currentAnswer} word={null} tab={tab} />
+          )}
+          {busy && <div role="status">Preparing reading help…</div>}
+          {problem &&
+            !cooldown &&
+            !(cache && sentenceHelpCooling(cache.key)) &&
+            cacheReady &&
+            cache &&
+            quota?.remaining !== 0 && (
+            <button className="primary" onClick={() => void send(false, true)}>
+              Retry lookup
+            </button>
+            )}
+        </>
+      ) : busy || quota?.code === "busy" ? (
+        <div role="status">Preparing reading help…</div>
+      ) : cooldown ? (
+        <aside role="alert">
+          The AI service is busy. Your daily allowance is unchanged. Please wait
+          a minute before trying again.
+        </aside>
+      ) : quota?.code === "network" ? (
+        <aside role="alert">
+          This network has reached its hourly limit. Try again next hour.
+        </aside>
+      ) : quota?.code === "shared" ? (
+        <aside role="alert">
+          The shared reading budget is used up. You can still read and use saved
+          help.
+        </aside>
+      ) : quota?.remaining === 0 ? (
+        <aside role="alert">
+          You’ve used today’s 30 lookups. Try again at midnight in Berlin.
+        </aside>
+      ) : quota && !error ? (
+        <>
+          {cacheReady && !cache && (
+            <div role="status">Preparing saved help…</div>
+          )}
+          {guest ? (
+            !remembered && (
+              <div>
+                Allow this and future AI help requests in this browser. When
+                you choose AI help in a sample or imported book, OpenRouter and
+                Parasail receive the current paragraph and any selected word.
+                Ordinary dictionary lookup sends only the selected word to
+                Lesy’s dictionary; the passage stays here. Withdraw consent in
+                User.
+              </div>
+            )
+          ) : (
+            <div>
+              {whole
+                ? "Send this paragraph"
+                : "Send this paragraph and the selected word"}{" "}
+              to OpenRouter and Parasail for one lookup. The rest of the book
+              stays on this device.
+            </div>
+          )}
+          <button
+            className="primary"
+            disabled={!cacheReady || !cache}
+            onClick={() => void send(!remembered, true)}
+          >
+            {guest
+              ? remembered
+                ? problem
+                  ? "Retry lookup"
+                  : "Get help"
+                : "Allow and get help"
+              : problem
+                ? "Retry lookup"
+                : "Send for one lookup"}
+          </button>
+        </>
+      ) : null}
+    </Account>
+  );
+}
+
+function ContextualHelp({
+  bookId,
+  selection,
+  tab,
+  onAnswer,
+}: {
+  bookId: string;
+  selection: Hit;
+  tab: string;
+  onAnswer: (answer: Answer) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -390,7 +1009,14 @@ function ContextualHelp({
       >
         {open ? "Hide contextual AI" : "Optional contextual AI"}
       </button>
-      {open && <Help bookId={bookId} selection={selection} tab={tab} />}
+      {open && (
+        <SentenceAnalysis
+          bookId={bookId}
+          selection={selection}
+          tab={tab}
+          onAnswer={onAnswer}
+        />
+      )}
     </section>
   );
 }
@@ -416,7 +1042,15 @@ function articles(entry: DictionaryEntry) {
     .join(" / ");
 }
 
-function DictionaryCard({ word }: { word: string }) {
+function DictionaryCard({
+  word,
+  preferredSenseIds = [],
+  prefetched,
+}: {
+  word: string;
+  preferredSenseIds?: string[];
+  prefetched?: DictionaryResponse;
+}) {
   const [attempt, retry] = useState(0);
   const [state, setState] = useState<
     | { word: string; loading: true }
@@ -425,6 +1059,12 @@ function DictionaryCard({ word }: { word: string }) {
   >({ word, loading: true });
   useEffect(() => {
     let active = true;
+    if (prefetched) {
+      setState({ word, loading: false, result: prefetched });
+      return () => {
+        active = false;
+      };
+    }
     setState({ word, loading: true });
     void lookupDictionary(word)
       .then((result) => {
@@ -436,7 +1076,7 @@ function DictionaryCard({ word }: { word: string }) {
     return () => {
       active = false;
     };
-  }, [word, attempt]);
+  }, [word, attempt, prefetched]);
 
   if (state.word !== word || state.loading)
     return <p role="status">Looking up the dictionary…</p>;
@@ -448,47 +1088,82 @@ function DictionaryCard({ word }: { word: string }) {
       </aside>
     );
   const { result } = state;
+  const primaryEntry = result.entries.find(
+    (entry) =>
+      preferredSenseIds.length > 0 &&
+      entry.senses.some((sense) => preferredSenseIds.includes(sense.id)),
+  ) ?? result.entries.find((entry) => entry.match === "direct") ?? result.entries[0];
+  const primarySense = primaryEntry?.senses.find(
+    (sense) => preferredSenseIds.includes(sense.id),
+  ) ?? primaryEntry?.senses[0];
+  const alternatives = result.entries.flatMap((entry) =>
+    entry.senses
+      .filter(
+        (sense) =>
+          entry !== primaryEntry || sense !== primarySense,
+      )
+      .map((sense) => ({ entry, sense })),
+  );
+  function EntryDetails({ entry }: { entry: DictionaryEntry }) {
+    return (
+      <>
+        <div className="definition">
+          <strong lang="de">{entry.lemma}</strong>
+          <small lang="en">{posName(entry.pos)}</small>
+        </div>
+        {entry.pos === "noun" && (
+          <p lang="en" className="dictionary-forms">
+            {articles(entry) && <span lang="de">{articles(entry)} </span>}
+            {entry.plural?.length ? (
+              <>
+                · plural: <span lang="de">{entry.plural.join(", ")}</span>
+              </>
+            ) : null}
+          </p>
+        )}
+        {entry.match === "form" && (
+          <p className="dictionary-forms">
+            Inflected form of <span lang="de">{entry.lemma}</span>
+          </p>
+        )}
+      </>
+    );
+  }
   return (
     <section className="dictionary-card" aria-label="German dictionary">
       {result.found ? (
-        result.entries.map((entry) => (
-          <div className="dictionary-entry" key={entry.id}>
-            <div className="definition">
-              <strong lang="de">{entry.lemma}</strong>
-              <small lang="en">{posName(entry.pos)}</small>
-            </div>
-            {entry.pos === "noun" && (
-              <p lang="en" className="dictionary-forms">
-                {articles(entry) && (
-                  <span lang="de">{articles(entry)} </span>
-                )}
-                {entry.plural?.length ? (
-                  <>
-                    · plural:{" "}
-                    <span lang="de">{entry.plural.join(", ")}</span>
-                  </>
-                ) : null}
-              </p>
+        primaryEntry && primarySense ? (
+          <div className="dictionary-entry">
+            <EntryDetails entry={primaryEntry} />
+            <p className="dictionary-sense" lang="en">
+              {primarySense.gloss}
+            </p>
+            {alternatives.length > 0 && (
+              <details className="dictionary-more">
+                <summary>More</summary>
+                {alternatives.map(({ entry, sense }) => (
+                  <div className="dictionary-alternative" key={sense.id}>
+                    {entry !== primaryEntry && <EntryDetails entry={entry} />}
+                    <p lang="en">{sense.gloss}</p>
+                  </div>
+                ))}
+              </details>
             )}
-            {entry.match === "form" && (
-              <p className="dictionary-forms">
-                Inflected form of <span lang="de">{entry.lemma}</span>
-              </p>
-            )}
-            <ul>
-              {entry.senses.map((sense) => (
-                <li key={sense.id} lang="en">
-                  {sense.gloss}
-                </li>
-              ))}
-            </ul>
           </div>
-        ))
+        ) : (
+          <p>No dictionary entry found.</p>
+        )
       ) : (
         <p>No dictionary entry found.</p>
       )}
       <footer className="dictionary-attribution">
-        <span>{result.attribution.text}</span>
+        <a
+          href={result.attribution.sourceUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Wiktionary
+        </a>
         <a
           href={result.attribution.licenseUrl}
           target="_blank"
@@ -497,14 +1172,28 @@ function DictionaryCard({ word }: { word: string }) {
           CC BY-SA 4.0
         </a>
         <details>
-          <summary>Source details</summary>
-          <p>Dataset {result.attribution.datasetVersion}</p>
+          <summary>Source and license</summary>
+          <p>{result.attribution.text}</p>
+          <p>
+            Dataset {result.attribution.datasetVersion}; dump{" "}
+            {result.attribution.sourceDumpDate}; extracted{" "}
+            {result.attribution.sourceExtractedDate}. License:{" "}
+            {result.attribution.license}.
+          </p>
           <a
             href={result.attribution.sourceUrl}
             target="_blank"
             rel="noreferrer"
           >
-            Kaikki source
+            Full source
+          </a>
+          {" · "}
+          <a
+            href={result.attribution.licenseUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Full license
           </a>
         </details>
       </footer>
@@ -524,7 +1213,7 @@ function ParagraphTabs({
   const id = useId();
   return (
     <>
-      <div className="tabs" role="tablist" aria-label="Paragraph help">
+      <div className="tabs" role="tablist" aria-label="Sentence help">
         {labels.map((name, i) => (
           <button
             key={name}

@@ -2,6 +2,7 @@ import { allowHelp, permitted, dismissTip } from "./preferences";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient, Session } from "@supabase/auth-js";
 import { allowance, type Allowance } from "./help";
+import { clearSentenceHelpCache } from "./sentenceHelp";
 
 type Identity = Session | { guest: true; user: { id: string; email?: never } };
 type State = {
@@ -31,6 +32,7 @@ export function useAccount() {
 }
 export const cachePrefix = "lesy.explanations.v2.";
 export function clearCache(book?: string) {
+  clearSentenceHelpCache(book);
   try {
     for (const key of Object.keys(sessionStorage))
       if (
@@ -55,6 +57,28 @@ export async function helpRequest(
         ? { "x-lesy-browser": session.user.id }
         : { authorization: "Bearer " + session.access_token }),
       "content-type": "application/json",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(60000),
+  });
+}
+export async function sentenceHelpRequest(
+  session: Identity,
+  body: unknown,
+  headers: Record<string, string>,
+) {
+  return fetch("/api/help", {
+    method: "POST",
+    headers: {
+      ...(qaSession ? { "x-lesy-qa": "quality-v4" } : {}),
+      ...("guest" in session
+        ? { "x-lesy-browser": session.user.id }
+        : { authorization: "Bearer " + session.access_token }),
+      "content-type": "application/json",
+      accept: "application/x-ndjson",
       ...headers,
     },
     body: JSON.stringify(body),
@@ -438,7 +462,7 @@ export function Tip() {
   }, []);
   return (auth || session) && !seen ? (
     <div className="tip">
-      Double-tap a word or hold a paragraph for help.
+      Double-tap a word or hold a sentence for help.
       <button aria-label="Dismiss tip" onClick={dismissTip}>
         ×
       </button>

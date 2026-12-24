@@ -9,7 +9,12 @@ import {
   type DictionaryEntry,
   type DictionaryResponse,
 } from "../src/dictionary.ts";
-import { tokens, type Query } from "../src/help.ts";
+import {
+  sentenceWordIds,
+  tokens,
+  type Query,
+  type TextRange,
+} from "../src/help.ts";
 import { boundedJson, fail, headers } from "./http.ts";
 
 export const MAX_QUERY_LENGTH = 64;
@@ -496,6 +501,187 @@ export async function paragraphCandidates(
       bounded.push(item);
   }
   return bounded;
+}
+
+export type SentenceCandidates = {
+  start: number;
+  end: number;
+  wordIds: number[];
+  candidates: ParagraphCandidate[];
+};
+
+const MAX_STREAM_WORDS = 48;
+
+export async function sentenceParagraphCandidates(
+  store: DictionaryStore,
+  query: Query,
+  orderedRanges: TextRange[],
+): Promise<SentenceCandidates[]> {
+  const words = tokens(query);
+  const selectedWordId = query.selection
+    ? words.findIndex(
+        (word) =>
+          word.index === query.selection!.start &&
+          word.index + word.segment.length === query.selection!.end,
+      )
+    : -1;
+
+  // Map each sentence range to its global paragraph word IDs.
+  const groups = orderedRanges.map((range) => ({
+    range,
+    wordIds: sentenceWordIds(query, range, words),
+  }));
+
+  // Collect unique surfaces prioritized by sentence order (selected sentence first).
+  const chosenSurfaces = new Set<string>();
+  if (selectedWordId >= 0) {
+    chosenSurfaces.add(words[selectedWordId].segment.normalize("NFC"));
+  }
+  for (const { wordIds } of groups) {
+    for (const id of wordIds) {
+      if (chosenSurfaces.size >= MAX_STREAM_WORDS) break;
+      const surface = words[id].segment.normalize("NFC");
+      if (
+        surface.length < 3 &&
+        id !== selectedWordId &&
+        !separableParticles.has(surface.toLocaleLowerCase("de"))
+      )
+        continue;
+      if (
+        paragraphFillers.has(surface.toLocaleLowerCase("de")) &&
+        id !== selectedWordId &&
+        !separableParticles.has(surface.toLocaleLowerCase("de"))
+      )
+        continue;
+      chosenSurfaces.add(surface);
+    }
+  }
+
+  // Parallel read-only lookup for every unique surface once across the paragraph.
+  const bySurface = new Map<string, DictionaryEntry[]>();
+  await Promise.all(
+    [...chosenSurfaces].map(async (surface) => {
+      const result = await store.lookup(surface);
+      if (result.found) bySurface.set(surface, result.entries);
+    }),
+  );
+
+  // Build compound verb queries strictly within each sentence (never cross-sentence).
+  const groupParticles = groups.map(({ wordIds }) => {
+    const particles = new Set<string>();
+    for (const id of wordIds) {
+      const lower = words[id].segment.toLocaleLowerCase("de").normalize("NFC");
+      if (separableParticles.has(lower)) particles.add(lower);
+    }
+    return particles;
+  });
+
+  const compoundQueries = new Set<string>();
+  groups.forEach(({ wordIds }, idx) => {
+    const particles = groupParticles[idx];
+    if (!particles.size) return;
+    for (const id of wordIds) {
+      const surface = words[id].segment.normalize("NFC");
+      const entries = bySurface.get(surface);
+      if (!entries) continue;
+      for (const base of entries) {
+        if (base.pos !== "verb") continue;
+        for (const particle of particles) {
+          const joined = (particle + base.lemma).normalize("NFC");
+          if (joined.length <= 64 && joined !== base.lemma) {
+            compoundQueries.add(joined);
+          }
+        }
+      }
+    }
+  });
+
+  const compounds = new Map<string, DictionaryEntry[]>();
+  await Promise.all(
+    [...compoundQueries].slice(0, MAX_COMPOUND_QUERIES).map(async (joined) => {
+      const result = await store.lookup(joined);
+      const exact = result.entries.filter(
+        (entry) =>
+          entry.match === "direct" &&
+          entry.pos === "verb" &&
+          entry.lemma === joined,
+      );
+      if (exact.length) compounds.set(joined, exact);
+    }),
+  );
+
+  // Assemble per-sentence candidate lists using global word IDs and within-sentence compounds only.
+  let remainingBytes = MAX_CANDIDATE_BYTES;
+  return groups.map(({ range, wordIds }, idx) => {
+    const particles = groupParticles[idx];
+    const sentenceSurfaces = new Set(
+      wordIds.map((id) => words[id].segment.normalize("NFC")),
+    );
+    const items: ParagraphCandidate[] = [];
+    for (const wordId of wordIds) {
+      const surface = words[wordId].segment.normalize("NFC");
+      const entries = [...(bySurface.get(surface) ?? [])];
+      const paired = new Set<string>();
+      for (const baseSurface of sentenceSurfaces) {
+        const baseEntries = bySurface.get(baseSurface);
+        if (!baseEntries) continue;
+        const verbs = baseEntries.filter((entry) => entry.pos === "verb");
+        if (!verbs.length) continue;
+        for (const particle of particles) {
+          if (
+            surface !== baseSurface &&
+            surface.toLocaleLowerCase("de") !== particle
+          )
+            continue;
+          for (const verb of verbs) {
+            const joined = (particle + verb.lemma).normalize("NFC");
+            const matches = compounds.get(joined);
+            if (matches) {
+              entries.push(...matches);
+              for (const entry of matches) paired.add(entry.id);
+            }
+          }
+        }
+      }
+      entries.sort(
+        (a, b) =>
+          Number(paired.has(b.id)) - Number(paired.has(a.id)) ||
+          Number(b.match === "direct") - Number(a.match === "direct"),
+      );
+      const unique = new Map<string, DictionaryCandidate>();
+      for (const entry of entries) {
+        if (!unique.has(entry.id)) unique.set(entry.id, candidate(entry));
+      }
+      if (unique.size) {
+        items.push({
+          wordId,
+          surface: words[wordId].segment,
+          entries: [...unique.values()].slice(0, MAX_CANDIDATE_ENTRIES),
+        });
+      }
+    }
+    const prioritized =
+      selectedWordId >= 0 && wordIds.includes(selectedWordId)
+        ? [...items].sort(
+            (a, b) =>
+              Number(b.wordId === selectedWordId) -
+              Number(a.wordId === selectedWordId),
+          )
+        : items;
+    const bounded: ParagraphCandidate[] = [];
+    for (const item of prioritized) {
+      const size = Buffer.byteLength(JSON.stringify(item), "utf8") + 1;
+      if (size > remainingBytes) break;
+      bounded.push(item);
+      remainingBytes -= size;
+    }
+    return {
+      start: range.start,
+      end: range.end,
+      wordIds,
+      candidates: bounded,
+    };
+  });
 }
 
 const storesByDir = new Map<string, DictionaryStore>();

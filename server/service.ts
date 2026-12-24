@@ -10,20 +10,55 @@ import {
 } from "./recovery.ts";
 import { qaPassage, qaSelection } from "../src/operatorIdentity.ts";
 import { z } from "zod";
-import { allowance, consent, request, target } from "../src/help.ts";
+import {
+  allowance,
+  consent,
+  request,
+  target,
+  targetSentence,
+  type StreamEvent,
+} from "../src/help.ts";
 import {
   credit,
   eligible,
   generate,
   GenerationFailure,
+  openSentenceStream,
   routeStatus,
 } from "./provider.ts";
-import { dictionaryStore, paragraphCandidates } from "./dictionary.ts";
+import {
+  dictionaryStore,
+  paragraphCandidates,
+  sentenceParagraphCandidates,
+  type SentenceCandidates,
+} from "./dictionary.ts";
 import { authenticatedUser } from "./access.ts";
 import { boundedJson, headers, fail } from "./http.ts";
-import { withDatabase, type Database } from "./database.ts";
+import {
+  trackStreamResponse,
+  withDatabase,
+  type Database,
+} from "./database.ts";
 const json = (data: unknown, status = 200) =>
   Response.json(data, { headers, status });
+const ndjsonHeaders = {
+  ...headers,
+  "Content-Type": "application/x-ndjson; charset=utf-8",
+  "X-Accel-Buffering": "no",
+};
+const wantsNdjson = (req: Request) =>
+  (req.headers.get("accept") ?? "")
+    .split(",")
+    .some(
+      (part) =>
+        part.split(";")[0].trim().toLowerCase() === "application/x-ndjson",
+    );
+function settleResult<T>(promise: Promise<T>) {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
 type Run = typeof withDatabase;
 const state = allowance.extend({ pristine: z.boolean() });
 function ledger(db: Database, actor: string, qa = false) {
@@ -245,6 +280,7 @@ export async function serve(
     );
     if (!guest && !bearer) return fail(401);
     const status = req.headers.get("x-lesy-action") === "allowance";
+    const wantsStream = !status && wantsNdjson(req);
     const id = req.headers.get("idempotency-key");
     if (
       !status &&
@@ -252,6 +288,7 @@ export async function serve(
         !z.uuid().safeParse(id).success)
     )
       return fail(403);
+    if (qa && wantsStream) return fail(403);
     if (!env.LESY_DATABASE_URL || !key || (!guest && !qa && !approved))
       return fail(503);
     const identified = guest
@@ -273,6 +310,11 @@ export async function serve(
         const q = request.parse(await boundedJson(req, 8192));
         if (/[\r\n\u2028\u2029]/.test(q.paragraph)) throw Error();
         target(q);
+        if (wantsStream) {
+          targetSentence(q);
+        } else if (q.sentence !== undefined) {
+          throw Error();
+        }
         return q;
       } catch {
         return null;
@@ -303,29 +345,223 @@ export async function serve(
             status ? 200 : 429,
           );
         if (!q || !id) return fail(400);
-        const cap = await credit(key, transport);
+
+        const sentencePlan = wantsStream ? targetSentence(q) : null;
+        const orderedRanges = sentencePlan
+          ? [sentencePlan.selected, ...sentencePlan.rest]
+          : [];
+        const focusWordId = q.selection ? target(q) : null;
+
+        // Parallelize independent read-only preflight checks (credit, route, dictionary).
+        const [capRes, routeRes, dictRes] = await Promise.all([
+          settleResult(credit(key, transport)),
+          settleResult(
+            qa || guest || wantsStream
+              ? routeStatus(key, transport).then((r) => r.sampleReady)
+              : eligible(key, transport),
+          ),
+          sentencePlan
+            ? settleResult(
+                sentenceParagraphCandidates(
+                  dictionaryStore(env),
+                  q,
+                  orderedRanges,
+                ).then((items) => ({ kind: "stream" as const, items })),
+              )
+            : settleResult(
+                paragraphCandidates(dictionaryStore(env), q).then((items) => ({
+                  kind: "legacy" as const,
+                  items,
+                })),
+              ),
+        ]);
+
+        if (!capRes.ok) return fail(503);
+        const cap = capRes.value;
         if (guest ? cap.remainingMicros < 40000 : !cap.available)
           return json(
             { allowance: { ...allowance.parse(current), code: "shared" } },
             429,
           );
-        if (
-          (current.pristine && !cap.pristine) ||
-          !(qa || guest
-            ? (await routeStatus(key, transport)).sampleReady
-            : await eligible(key, transport))
-        )
+        if (!routeRes.ok || (current.pristine && !cap.pristine) || !routeRes.value)
           return fail(503);
-        const dictionary = await paragraphCandidates(
-          dictionaryStore(env),
-          q,
-        );
+        if (!dictRes.ok) return fail(503);
+
+        if (sentencePlan && dictRes.value.kind === "stream") {
+          const orderedCandidates: SentenceCandidates[] = dictRes.value.items;
+          if (
+            focusWordId !== null &&
+            !orderedCandidates[0].candidates.some(
+              (item) => item.wordId === focusWordId,
+            )
+          ) {
+            return fail(404);
+          }
+
+          const held = browser
+            ? state.parse(await browser.reserve(id))
+            : await account("reserve", id);
+          if (held.code !== "ok")
+            return json({ allowance: allowance.parse(held) }, 429);
+
+          const upstreamAbort = new AbortController();
+          const onClientAbort = () => upstreamAbort.abort();
+          if (req.signal.aborted) {
+            upstreamAbort.abort();
+            const meter = await account("failed", id);
+            return json({ allowance: allowance.parse(meter) }, 502);
+          }
+          req.signal.addEventListener("abort", onClientAbort, { once: true });
+
+          let opened;
+          try {
+            opened = await openSentenceStream(
+              q,
+              orderedCandidates,
+              key,
+              transport,
+              upstreamAbort.signal,
+            );
+          } catch (error) {
+            req.signal.removeEventListener("abort", onClientAbort);
+            if (guest) {
+              console.warn(
+                "Lesy guest failure",
+                error instanceof GenerationFailure ? error.stage : "unknown",
+              );
+            }
+            const meter = await account("failed", id);
+            if (
+              guest &&
+              error instanceof GenerationFailure &&
+              error.stage === "http-429"
+            ) {
+              return json(
+                { allowance: allowance.parse(meter), providerBusy: true },
+                503,
+              );
+            }
+            return json({ allowance: allowance.parse(meter) }, 502);
+          }
+
+          const encoder = new TextEncoder();
+          let closed = false;
+          let settled = false;
+          let failedSettlement: Promise<z.infer<typeof allowance> | undefined> | null =
+            null;
+          let resolveFinished!: () => void;
+          const finished = new Promise<void>((resolve) => {
+            resolveFinished = resolve;
+          });
+
+          const settleFailed = () => {
+            if (failedSettlement) return failedSettlement;
+            if (settled) return Promise.resolve(undefined);
+            settled = true;
+            failedSettlement = account("failed", id)
+              .then((meter) => allowance.parse(meter))
+              .catch(() => undefined);
+            return failedSettlement;
+          };
+
+          const readable = new ReadableStream<Uint8Array>({
+            start(controller) {
+              const emit = (event: StreamEvent) => {
+                if (closed) return;
+                try {
+                  controller.enqueue(
+                    encoder.encode(JSON.stringify(event) + "\n"),
+                  );
+                } catch {
+                  closed = true;
+                }
+              };
+              const closeStream = () => {
+                if (closed) return;
+                closed = true;
+                try {
+                  controller.close();
+                } catch {
+                  /* Already closed or cancelled. */
+                }
+              };
+
+              void (async () => {
+                try {
+                  const { micros } = await opened.consume((item) => {
+                    emit({
+                      type: "sentence",
+                      start: item.start,
+                      end: item.end,
+                      answer: item.answer,
+                    });
+                  });
+                  if (guest && micros > 40000) {
+                    throw new GenerationFailure("cost");
+                  }
+                  if (upstreamAbort.signal.aborted || closed) {
+                    throw new GenerationFailure("aborted");
+                  }
+                  if (settled) return;
+                  settled = true;
+                  const result = await account("success", id, micros);
+                  if (result.code !== "ok") {
+                    emit({ type: "error" });
+                    return;
+                  }
+                  emit({
+                    type: "complete",
+                    allowance: allowance.parse(result),
+                  });
+                } catch (error) {
+                  if (guest) {
+                    console.warn(
+                      "Lesy guest failure",
+                      error instanceof GenerationFailure
+                        ? error.stage
+                        : "unknown",
+                    );
+                  }
+                  const failedAllowance = await settleFailed();
+                  if (!closed && !upstreamAbort.signal.aborted) {
+                    const providerBusy =
+                      guest &&
+                      error instanceof GenerationFailure &&
+                      error.stage === "http-429";
+                    emit({
+                      type: "error",
+                      ...(failedAllowance ? { allowance: failedAllowance } : {}),
+                      ...(providerBusy ? { providerBusy: true } : {}),
+                    });
+                  }
+                } finally {
+                  req.signal.removeEventListener("abort", onClientAbort);
+                  closeStream();
+                  resolveFinished();
+                }
+              })();
+            },
+            async cancel() {
+              closed = true;
+              upstreamAbort.abort();
+              await opened.cancel();
+              if (!settled) await settleFailed();
+            },
+          });
+
+          return trackStreamResponse(
+            new Response(readable, { status: 200, headers: ndjsonHeaders }),
+            finished,
+          );
+        }
+
+        if (dictRes.value.kind !== "legacy") return fail(503);
+        const dictionary = dictRes.value.items;
         if (
           q.selection &&
-          !dictionary.some((item) => item.wordId === target(q))
+          !dictionary.some((item) => item.wordId === focusWordId)
         )
           return fail(404);
-        const focusWordId = q.selection ? target(q) : null;
         const focused = dictionary.find(
           (item) => item.wordId === focusWordId,
         );

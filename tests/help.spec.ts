@@ -23,8 +23,8 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
   ).toBeVisible();
   await dialog.getByLabel("Close").tap();
   await importBook(page);
-  await page.getByRole("button", { name: "Paragraph help" }).focus();
-  await page.getByRole("button", { name: "Paragraph help" }).tap();
+  await page.getByRole("button", { name: "Sentence help" }).focus();
+  await page.getByRole("button", { name: "Sentence help" }).tap();
   for (const name of ["Vocabulary", "Hints", "Translation"]) {
     await dialog.getByRole("tab", { name }).tap();
     await expect(dialog.getByRole("tabpanel", { name })).toContainText(

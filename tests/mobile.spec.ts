@@ -220,9 +220,13 @@ test("HELP-6 · sample dictionary is free and paragraph help stays unavailable",
     "aria-selected",
     "true",
   );
-  await expect(page.locator("article .selected")).toHaveText(
-    "Er stieg in den Zug ein.",
-  );
+  expect(
+    await page.locator("article").evaluate((article) =>
+      Array.from(article.querySelectorAll(".selected"))
+        .map((node) => node.textContent)
+        .join(""),
+    ),
+  ).toBe("Er stieg in den Zug ein.");
   await capture("Vocab");
   const sheetTop = (await dialog.boundingBox())!.y;
   for (const tab of ["Hints", "Translation"]) {
@@ -233,21 +237,10 @@ test("HELP-6 · sample dictionary is free and paragraph help stays unavailable",
     await capture(tab);
   }
   expect((await dialog.boundingBox())!.y).toBe(sheetTop);
+  const position = await page.locator("footer small").innerText();
   await dialog.getByRole("button", { name: "Close" }).tap();
   await expect(page.locator("article")).toBeFocused();
-  expect(await verb.boundingBox()).toEqual(pos);
-  await page.getByLabel("Next page").focus();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Paragraph help" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(
-    dialog.getByRole("tab", { name: "Vocabulary" }),
-  ).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(page.locator("footer small")).toHaveText(position);
 });
 test("LIB-2 LIB-4 · library launch and sample resume after reflow", async ({
   page,
@@ -288,9 +281,19 @@ test("HELP-4 · reader controls select the exact visible occurrence only on conf
   await page.getByText("Das letzte Licht").tap();
   await page.getByLabel("Next page").focus();
   await page.keyboard.press("Tab");
+  const sentenceHelp = page.getByRole("button", { name: "Sentence help" });
+  await expect(sentenceHelp).toBeFocused();
+  await sentenceHelp.press("Enter");
+  const sentenceDialog = page.getByRole("dialog");
   await expect(
-    page.getByRole("button", { name: "Paragraph help" }),
-  ).toBeFocused();
+    sentenceDialog.getByRole("tab", { name: "Vocabulary" }),
+  ).toBeVisible();
+  await expect(sentenceDialog.locator(".excerpt")).toHaveText("Am Bahnhof");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("article")).toBeFocused();
+  await page.getByLabel("Next page").focus();
+  await page.keyboard.press("Tab");
+  await expect(sentenceHelp).toBeFocused();
   const words = page.getByRole("combobox", { name: "Word on this page" });
   await expect(words).toBeVisible();
   const choices = words.getByRole("option", { name: /\. Licht$/ });

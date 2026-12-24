@@ -285,6 +285,26 @@ summary {
   margin-top: 10px;
   padding-top: 10px;
 }
+.dictionary-sense,
+.dictionary-alternative p {
+  margin: 8px 0 0;
+  font: 15px/1.5 system-ui;
+}
+.dictionary-more {
+  border-top: 1px solid #e1e6dc;
+  margin-top: 8px;
+}
+.dictionary-more summary {
+  line-height: 36px;
+}
+.dictionary-alternative {
+  border-top: 1px solid #e1e6dc;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.sentence-vocabulary > .dictionary-card:first-child {
+  margin-top: 8px;
+}
 .dictionary-card .definition {
   display: flex;
   align-items: baseline;

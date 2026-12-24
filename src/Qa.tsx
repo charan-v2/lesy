@@ -66,7 +66,12 @@ export function Qa() {
       <SelectionHelp
         key={String(whole)}
         bookId="qa-quality-v4"
-        selection={{ passage: qaPassage, ...qaSelection, whole }}
+        selection={{
+          passage: qaPassage,
+          ...qaSelection,
+          whole,
+          sentence: { start: 0, end: qaPassage.text.length },
+        }}
         dictionaryFirst={false}
       />
       <Account />

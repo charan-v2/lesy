@@ -246,7 +246,7 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   });
   await expect(
     view.getByRole("button", {
-      name: /Paragraph help|Next page|Previous page/,
+      name: /Sentence help|Next page|Previous page/,
     }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -259,7 +259,7 @@ test("compact reader shows only known chapters and offers non-swipe controls", a
   await expect(page.locator("article")).toBeFocused();
   await page.locator("#running-title").tap();
   await expect(page.locator(":popover-open,dialog[open]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Paragraph help" }).press("Enter");
+  await page.getByRole("button", { name: "Sentence help" }).press("Enter");
   await expect(
     page.getByRole("dialog", { name: "Reading companion" }),
   ).toBeVisible();

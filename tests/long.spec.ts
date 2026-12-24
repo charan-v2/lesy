@@ -125,13 +125,20 @@ test("fractional mobile frame keeps one aligned column through late jumps, turns
   await page.keyboard.press("ArrowRight");
   const late = await checkPage(page);
   expect(late.visible[0]).toBe(jump.visible.at(-1)! + 1);
-  await page.getByRole("button", { name: "Paragraph help" }).focus();
-  await page.getByRole("button", { name: "Paragraph help", exact: true }).tap();
-  await expect(page.locator("article .selected")).toHaveAttribute(
-    "data-index",
-    String(late.visible[0]),
-  );
+  await page.getByRole("button", { name: "Sentence help" }).focus();
+  await page.getByRole("button", { name: "Sentence help", exact: true }).tap();
+  expect(
+    await page.locator("article").evaluate((article) =>
+      Array.from(article.querySelectorAll(".selected"))
+        .map((node) => node.textContent)
+        .join(""),
+    ),
+  ).toBe(`Halt${late.visible[0]} am alten Bahnhof.`);
   await page.getByRole("button", { name: "Close" }).tap();
+  await expect(page.locator("article")).toBeFocused();
+  await expect(page.locator("footer small")).toHaveText(
+    late.number + " / " + late.total,
+  );
   await page.getByLabel("Lesy library").tap();
   await page.reload();
   await page.getByText("Weite Wege").tap();

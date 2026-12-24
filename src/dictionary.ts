@@ -68,6 +68,76 @@ export type DictionaryResponse = z.infer<typeof dictionaryResponseSchema>;
 const responseCache = new Map<string, DictionaryResponse>();
 const inFlight = new Map<string, Promise<DictionaryResponse>>();
 const MAX_CACHE_SIZE = 200;
+const MAX_PREFETCH_WORDS = 8;
+const MAX_PREFETCH_PARALLEL = 3;
+const filler = new Set(
+  "der die das den dem des ein eine einer eines einem einen ich du er sie es wir ihr mich dich uns euch sich man mir dir ihm ihnen mein dein sein seine dieser diese dieses in im ins auf aus bei durch für mit nach ohne um von vom vor zu zur zum am an ans als und oder aber doch denn sondern ob obwohl bevor nachdem während weil wenn dass dann auch so wie da ist sind war waren hat hatte haben wird werden".split(
+    " ",
+  ),
+);
+let activePrefetches = 0;
+const prefetchQueue: (() => void)[] = [];
+
+function schedulePrefetch(word: string) {
+  return new Promise<DictionaryResponse>((resolve, reject) => {
+    const run = () => {
+      activePrefetches++;
+      void lookupDictionary(word).then(resolve, reject).finally(() => {
+        activePrefetches--;
+        prefetchQueue.shift()?.();
+      });
+    };
+    if (activePrefetches < MAX_PREFETCH_PARALLEL) run();
+    else prefetchQueue.push(run);
+  });
+}
+
+export type PrefetchedDictionary = {
+  word: string;
+  result?: DictionaryResponse;
+  failed?: true;
+};
+
+export async function prefetchSentenceDictionary(
+  sentence: string,
+  explicitWords: string[] = [],
+): Promise<PrefetchedDictionary[]> {
+  const explicit = new Set(explicitWords.map((word) => word.normalize("NFC")));
+  const candidates = Array.from(
+    new Intl.Segmenter("de", { granularity: "word" }).segment(sentence),
+  )
+    .filter((part) => part.isWordLike)
+    .map((part) => part.segment.normalize("NFC"));
+  const seen = new Set<string>();
+  const prioritized = [
+    ...explicit,
+    ...candidates.filter((word) => !filler.has(word.toLocaleLowerCase("de"))),
+  ];
+  const unique = prioritized
+    .filter((word) => {
+      if (seen.has(word)) return false;
+      seen.add(word);
+      return true;
+    });
+  const words = [
+    ...unique.slice(0, explicit.size),
+    ...unique.slice(explicit.size, MAX_PREFETCH_WORDS),
+  ];
+  const results: PrefetchedDictionary[] = new Array(words.length);
+  await Promise.all(
+    words.map((word, index) =>
+      schedulePrefetch(word).then(
+        (result) => {
+          results[index] = { word, result };
+        },
+        () => {
+          results[index] = { word, failed: true };
+        },
+      ),
+    ),
+  );
+  return results;
+}
 
 export async function lookupDictionary(word: string) {
   const query = word.normalize("NFC");

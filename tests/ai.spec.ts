@@ -45,6 +45,28 @@ const carry = {
   strongerHint: "The verb describes carrying something.",
   translation: "He carried the bottle. It was empty.",
 };
+function sentenceRanges(paragraph: string) {
+  const words = new Intl.Segmenter("de", { granularity: "word" });
+  return Array.from(
+    new Intl.Segmenter("de", { granularity: "sentence" }).segment(paragraph),
+    ({ segment, index }) => {
+      const trimmed = segment.trim();
+      const start = index + segment.length - segment.trimStart().length;
+      const end = start + trimmed.length;
+      return trimmed &&
+        Array.from(words.segment(trimmed)).some((part) => part.isWordLike)
+        ? { start, end }
+        : undefined;
+    },
+  ).filter((range): range is { start: number; end: number } => !!range);
+}
+async function selectedText(page: Page) {
+  return page.locator("article").evaluate((article) =>
+    Array.from(article.querySelectorAll(".selected"))
+      .map((node) => node.textContent)
+      .join(""),
+  );
+}
 async function setup(
   page: Page,
   qa = false,
@@ -135,6 +157,8 @@ async function setup(
               password: qa,
             },
       });
+    const streaming = req.headers()["accept"] === "application/x-ndjson";
+    if (qa) expect(streaming).toBe(false);
     if (guest) expect(req.headers()["x-lesy-browser"]).toBe(uid);
     else expect(req.headers().authorization).toBe("Bearer test-only");
     if (req.headers()["x-lesy-action"] === "allowance")
@@ -158,6 +182,44 @@ async function setup(
       return route.fulfill({ status: 502, json: { allowance: allowance() } });
     }
     remaining--;
+    if (streaming) {
+      const ranges = sentenceRanges(q.paragraph);
+      expect(ranges).toContainEqual(q.sentence);
+      const ordered = [
+        q.sentence,
+        ...ranges.filter(
+          (range) =>
+            range.start !== q.sentence.start || range.end !== q.sentence.end,
+        ),
+      ];
+      const events = ordered.map((range) => {
+        let answer;
+        if (q.paragraph === "Er trug die Flasche. Sie war leer.") {
+          answer =
+            range.start === 0
+              ? carry
+              : {
+                  ...carry,
+                  terms: [],
+                  hint: "Notice the result.",
+                  strongerHint: "The sentence describes the bottle.",
+                  translation: "It was empty.",
+                };
+        } else {
+          answer = q.selection?.start === 0
+            ? { ...train, terms: [term(0, "Er")] }
+            : empty
+              ? { ...train, terms: [] }
+              : train;
+        }
+        return { type: "sentence", ...range, answer };
+      });
+      events.push({ type: "complete", allowance: allowance() });
+      return route.fulfill({
+        headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+        body: events.map((event) => JSON.stringify(event) + "\n").join(""),
+      });
+    }
     return route.fulfill({
       json: {
         answer:
@@ -225,11 +287,16 @@ async function wordOnly(page: Page, paragraph: Locator, text: string) {
   await el.tap();
 }
 async function paragraph(page: Page, selected = verb(page)) {
-  const box = (await selected.boundingBox())!;
+  await expect(selected).toBeVisible();
+  await expect(selected).toBeInViewport();
+  const box = await selected.boundingBox();
+  if (!box) throw new Error("The selected word has no visible bounds.");
   const c = await page.context().newCDPSession(page);
   await c.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [{ x: box.x + 5, y: box.y + 5 }],
+    touchPoints: [
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    ],
   });
   await page.waitForTimeout(650);
   await c.send("Input.dispatchTouchEvent", {
@@ -268,7 +335,7 @@ for (const first of ["word", "paragraph"]) {
       if (first === "word") await word(page);
       else await paragraph(page);
       await login(page);
-      await expect(page.locator("article .selected")).toHaveText(
+      expect(await selectedText(page)).toBe(
         first === "word" ? "stieg" : "Er stieg in den Zug ein.",
       );
       const dialog = page.getByRole("dialog");
@@ -285,6 +352,7 @@ for (const first of ["word", "paragraph"]) {
         {
           paragraph: "Er stieg in den Zug ein.",
           selection: first === "word" ? { start: 3, end: 8 } : null,
+          sentence: { start: 0, end: 24 },
         },
       ]);
       await close(page);
@@ -300,6 +368,10 @@ for (const first of ["word", "paragraph"]) {
       await close(page);
       await word(page, "Er");
       await expect(dialog).toContainText("isn’t in the saved explanation");
+      await expect(
+        dialog.getByRole("button", { name: "Send for one lookup" }),
+      ).toHaveCount(0);
+      expect(qa.calls).toHaveLength(1);
       await close(page);
       await expect(page.locator("footer small")).toHaveText(pos);
       await page.reload();
@@ -359,9 +431,10 @@ test("AI-5 AI-6 · manual retry, dismiss pending, stale result cannot replace an
   await expect(
     dialog.getByRole("button", { name: "Send for one lookup" }),
   ).toHaveCount(0);
+  expect(qa.calls).toHaveLength(2);
 });
 
-test("AI-4 AI-5 · a new word needs consent, shared limit preserves cached results", async ({
+test("AI-4 AI-5 · one consented lookup per paragraph preserves cache under shared limits", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -375,18 +448,19 @@ test("AI-4 AI-5 · a new word needs consent, shared limit preserves cached resul
   await close(page);
   await word(page, "Er");
   await expect(dialog).toContainText("isn’t in the saved explanation");
+  await expect(
+    dialog.getByRole("button", { name: "Send for one lookup" }),
+  ).toHaveCount(0);
   expect(qa.calls).toHaveLength(1);
-  await dialog.getByText("Send for one lookup").tap();
-  await expect(dialog).toContainText("28 of 30");
-  expect(qa.calls).toHaveLength(2);
   await close(page);
   qa.stop();
   await word(page, "in");
   await expect(dialog).toContainText("shared reading budget");
+  expect(qa.calls).toHaveLength(1);
   await close(page);
   await word(page);
   await expect(dialog).toContainText("einsteigen");
-  expect(qa.calls).toHaveLength(2);
+  expect(qa.calls).toHaveLength(1);
 });
 test("AI-16 · protected sample reuses reader tabs, source occurrence and cache", async ({
   page,
@@ -433,11 +507,32 @@ test("AI-21 guest opens sample without login and caches one consented lookup", a
     expect(req.headers().authorization).toBeUndefined();
     if (req.headers()["x-lesy-action"] !== "allowance") {
       expect(req.headers()["x-lesy-consent"]).toContain("parasail");
-      expect(req.postDataJSON()).toEqual({
+      expect(req.headers()["accept"]).toBe("application/x-ndjson");
+      const body = req.postDataJSON();
+      expect(body).toEqual({
         paragraph: "Er stieg in den Zug ein.",
         selection: { start: 3, end: 8 },
+        sentence: { start: 0, end: 24 },
       });
       sent++;
+      const allowance = {
+        code: "ok",
+        remaining: 30 - sent,
+        resetAt: Math.floor(Date.now() / 1000) + 3600,
+      };
+      return r.fulfill({
+        headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+        body:
+          JSON.stringify({
+            type: "sentence",
+            start: body.sentence.start,
+            end: body.sentence.end,
+            answer: train,
+          }) +
+          "\n" +
+          JSON.stringify({ type: "complete", allowance }) +
+          "\n",
+      });
     }
     return r.fulfill({
       json: {
@@ -457,6 +552,11 @@ test("AI-21 guest opens sample without login and caches one consented lookup", a
   expect(sent).toBe(0);
   await page.getByText("Allow and get help").tap();
   await expect(page.getByText("einsteigen")).toBeVisible();
+  await expect(
+    page.getByRole("dialog").locator(".dictionary-card").filter({
+      hasText: "steigen",
+    }),
+  ).toHaveCount(1);
   await close(page);
   await paragraph(page);
   await page.getByRole("tab", { name: "Translation" }).tap();
@@ -494,6 +594,7 @@ test("AI-27 · empty vocabulary retains cached paragraph tabs", async ({
   await page.getByText("Send for one lookup").tap();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("No vocabulary matches");
+  await expect(dialog.locator(".dictionary-card").first()).toBeVisible();
   await dialog.getByRole("tab", { name: "Hints" }).tap();
   await expect(dialog).toContainText(train.hint);
   await dialog.getByRole("tab", { name: "Translation" }).tap();
@@ -511,8 +612,7 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
   const hint = "Look at “aufgehört hatte” after “bis”.";
   const strongerHint =
     "The past perfect (Plusquamperfekt) marks what had happened before Lina boarded.";
-  const translation =
-    "Lina waited until the rain had stopped. Then she got on the train and kept her fingers crossed for him.";
+  const firstTranslation = "Lina waited until the rain had stopped.";
   const waiting = {
     ...term(1, "wartete"),
     lemma: "warten",
@@ -527,8 +627,6 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
     german: "bestimmter Artikel",
   };
   const cards = [
-    waiting,
-    article,
     term(10, "in"),
     {
       ...term(8, "stieg"),
@@ -556,20 +654,66 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
   await page.route("**/api/help", async (route) => {
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: { guest: uid } });
+    if (req.headers()["x-lesy-action"] === "allowance")
+      return route.fulfill({
+        json: {
+          allowance: {
+            code: "ok",
+            remaining: 30 - sent,
+            resetAt: Math.floor(Date.now() / 1000) + 3600,
+          },
+        },
+      });
+    expect(req.headers()["accept"]).toBe("application/x-ndjson");
+    const requestNumber = sent;
     let answer;
     if (!req.headers()["x-lesy-action"]) {
       const q = req.postDataJSON();
       expect(q.paragraph).toBe(passage);
+      expect(q.sentence).toEqual(sentenceRanges(passage)[0]);
       expect(q.paragraph.slice(q.selection.start, q.selection.end)).toBe(
-        sent ? "der" : "wartete",
+        requestNumber ? "der" : "wartete",
       );
       sent++;
-      answer = {
-        terms: sent === 1 ? cards.filter((t) => t !== article) : [article],
-        hint,
-        strongerHint,
-        translation,
-      };
+      const ranges = sentenceRanges(passage);
+      const ordered = [
+        q.sentence,
+        ...ranges.filter((range) => range.start !== q.sentence.start),
+      ];
+      const events = ordered.map((range) => {
+        if (range.start === ranges[0].start) {
+          answer = {
+            terms:
+              requestNumber === 0
+                ? [waiting]
+                : [article],
+            hint,
+            strongerHint,
+            translation: "Lina waited until the rain had stopped.",
+          };
+        } else {
+          answer = {
+            terms: cards,
+            hint: "Watch the verb particle after “Zug.”",
+            strongerHint: "“Einsteigen” means to board.",
+            translation:
+              "Then she got on the train and kept her fingers crossed for him.",
+          };
+        }
+        return { type: "sentence", ...range, answer };
+      });
+      events.push({
+        type: "complete",
+        allowance: {
+          code: "ok",
+          remaining: 30 - sent,
+          resetAt: Math.floor(Date.now() / 1000) + 3600,
+        },
+      });
+      return route.fulfill({
+        headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+        body: events.map((event) => JSON.stringify(event) + "\n").join(""),
+      });
     }
     return route.fulfill({
       json: {
@@ -604,12 +748,7 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
     page,
     page.locator("article p").nth(1).getByText("wartete", { exact: true }),
   );
-  await expect(d).toContainText("die Daumen drücken");
-  await expect(d.locator(".result strong")).toHaveText([
-    "warten",
-    "einsteigen",
-    "die Daumen drücken",
-  ]);
+  await expect(d.locator(".result strong")).toHaveText(["warten"]);
   for (const tab of ["Vocabulary", "Hints", "Translation"]) {
     await d.getByRole("tab", { name: tab }).tap();
     await expect(d.locator(".original")).toHaveCSS("border-top-width", "1px");
@@ -623,10 +762,20 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
       await expect(d.getByText(strongerHint)).toBeVisible();
     }
     if (tab === "Translation")
-      await expect(d.getByText(translation)).toBeVisible();
+      await expect(d.getByText(firstTranslation)).toBeVisible();
     await expect(d).toContainText("29 of 30");
     await page.screenshot({ path: info.outputPath(tab + ".png") });
   }
+  await close(page);
+  await paragraph(
+    page,
+    page.locator("article p").nth(1).getByText("stieg", { exact: true }),
+  );
+  await expect(d.locator(".result strong")).toHaveText([
+    "einsteigen",
+    "die Daumen drücken",
+  ]);
+  expect(sent).toBe(1);
   await close(page);
   await page.reload();
   await page.getByText("Private title").tap();
@@ -635,9 +784,10 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
   expect(sent).toBe(1);
   await close(page);
   await word(page, "der");
-  await expect(d).toContainText("article");
-  await expect(d).toContainText("28 of 30");
-  expect(sent).toBe(2);
+  await expect(d).toContainText("This word isn’t in the saved explanation.");
+  await expect(d.getByLabel("German dictionary").first()).toBeVisible();
+  await expect(d).toContainText("29 of 30");
+  expect(sent).toBe(1);
   await close(page);
   await page.getByLabel("Lesy library").tap();
   await page.getByLabel("User", { exact: true }).tap();
@@ -658,9 +808,16 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
   await expect(d).toContainText("ask before");
   await d.getByLabel("Close").tap();
   await page.getByText("Private title").tap();
-  await word(page, "Regen");
+  const bank = page
+    .locator("article p")
+    .nth(2)
+    .getByText("Bank", { exact: true })
+    .first();
+  await bank.tap();
+  await bank.tap();
+  await d.getByRole("button", { name: "Optional contextual AI" }).tap();
   await expect(d.getByText("Allow and get help")).toBeVisible();
-  expect(sent).toBe(2);
+  expect(sent).toBe(1);
 });
 test("AI-28 · remembered guest failure never resends on tab changes", async ({
   page,
@@ -749,10 +906,9 @@ test("DICT-1 DICT-2 AI-5 · pending word lookup, paragraph analysis and another 
   expect(qa.calls[0]).toEqual({
     paragraph: "Er trug die Flasche. Sie war leer.",
     selection: null,
+    sentence: { start: 0, end: 20 },
   });
-  await expect(dialog.getByRole("status")).toContainText(
-    "Preparing reading help",
-  );
+  await expect(dialog.getByText(/Preparing reading help/)).toBeVisible();
   await close(page);
 
   const second = page.locator("article p").nth(1);
@@ -776,7 +932,7 @@ test("DICT-1 DICT-2 AI-5 · pending word lookup, paragraph analysis and another 
   await paragraph(page, first.getByText("trug", { exact: true }));
   await expect(dialog).toContainText("to carry");
   await dialog.getByRole("tab", { name: "Translation" }).tap();
-  await expect(dialog).toContainText("He carried the bottle. It was empty.");
+  await expect(dialog).toContainText("He carried the bottle.");
   await dialog.getByRole("tab", { name: "Vocabulary" }).tap();
   await expect(dialog.locator(".result strong")).toHaveText([
     "tragen",

@@ -1,17 +1,75 @@
 import { z } from "zod";
 
 export const limit = 1200;
+export const textRange = z.strictObject({
+  start: z.int().nonnegative(),
+  end: z.int().positive(),
+});
+export type TextRange = z.infer<typeof textRange>;
 export const request = z.strictObject({
   paragraph: z.string().min(1).max(limit),
-  selection: z
-    .strictObject({ start: z.int().nonnegative(), end: z.int().positive() })
-    .nullable(),
+  selection: textRange.nullable(),
+  sentence: textRange.optional(),
 });
 export type Query = z.infer<typeof request>;
-export function tokens({ paragraph }: Query) {
+export function tokens({ paragraph }: Pick<Query, "paragraph">) {
   return Array.from(
     new Intl.Segmenter("de", { granularity: "word" }).segment(paragraph),
   ).filter((w) => w.isWordLike);
+}
+export function sentences(paragraph: string): TextRange[] {
+  const wordSegmenter = new Intl.Segmenter("de", { granularity: "word" });
+  const result: TextRange[] = [];
+  for (const seg of new Intl.Segmenter("de", {
+    granularity: "sentence",
+  }).segment(paragraph)) {
+    const raw = seg.segment;
+    const lead = raw.length - raw.trimStart().length;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const start = seg.index + lead;
+    const end = start + trimmed.length;
+    if (Array.from(wordSegmenter.segment(trimmed)).some((w) => w.isWordLike)) {
+      result.push({ start, end });
+    }
+  }
+  return result;
+}
+export function sentenceWordIds(
+  q: Pick<Query, "paragraph">,
+  range: TextRange,
+  words = tokens(q),
+): number[] {
+  const ids: number[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (w.index >= range.start && w.index + w.segment.length <= range.end) {
+      ids.push(i);
+    }
+  }
+  return ids;
+}
+export function targetSentence(q: Query) {
+  if (!q.sentence) throw Error();
+  const all = sentences(q.paragraph);
+  const selected = all.find(
+    (s) => s.start === q.sentence!.start && s.end === q.sentence!.end,
+  );
+  if (!selected) throw Error();
+  if (q.selection) {
+    target(q);
+    if (
+      q.selection.start < selected.start ||
+      q.selection.end > selected.end
+    ) {
+      throw Error();
+    }
+  }
+  return {
+    selected,
+    all,
+    rest: all.filter((s) => s !== selected),
+  };
 }
 export function target(q: Query) {
   const list = tokens(q);
@@ -54,6 +112,24 @@ export const allowance = z.object({
   code: z.enum(["ok", "personal", "shared", "busy", "duplicate", "network"]),
 });
 export type Allowance = z.infer<typeof allowance>;
+export const streamEvent = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("sentence"),
+    start: z.int().nonnegative(),
+    end: z.int().positive(),
+    answer: format,
+  }),
+  z.strictObject({
+    type: z.literal("complete"),
+    allowance,
+  }),
+  z.strictObject({
+    type: z.literal("error"),
+    allowance: allowance.optional(),
+    providerBusy: z.boolean().optional(),
+  }),
+]);
+export type StreamEvent = z.infer<typeof streamEvent>;
 export const consent = "openrouter-parasail-fp8-intentional-books-v3";
 export class InvalidAnswer extends Error {
   readonly code:
@@ -78,10 +154,13 @@ function check(text: string, max: number) {
   )
     throw new InvalidAnswer("text");
 }
-export function validate(q: Query, raw: unknown) {
-  const selected = target(q),
-    list = tokens(q),
-    result = format.parse(raw);
+function validateScoped(
+  list: ReturnType<typeof tokens>,
+  allowedIds: Set<number> | null,
+  selected: number | null,
+  raw: unknown,
+) {
+  const result = format.parse(raw);
   const seen = new Set<number>();
   if (result.terms.length > 6) throw new InvalidAnswer("terms");
   for (const t of result.terms) {
@@ -91,6 +170,8 @@ export function validate(q: Query, raw: unknown) {
     if (!t.parts.length || t.parts.length > 6) throw new InvalidAnswer("parts");
     for (const part of t.parts) {
       if (seen.has(part.id)) throw new InvalidAnswer("duplicate");
+      if (allowedIds !== null && !allowedIds.has(part.id))
+        throw new InvalidAnswer("parts");
       if (list[part.id]?.segment !== part.form) throw new InvalidAnswer("form");
       seen.add(part.id);
     }
@@ -108,11 +189,12 @@ export function validate(q: Query, raw: unknown) {
       .replace(/\s+/g, " ")
       .replace(/[.!?]+$/u, "")
       .trim();
+  const wordCount = allowedIds ? allowedIds.size : list.length;
   if (
-    list.length >= 4 &&
+    wordCount >= 4 &&
     result.terms.some(
       (term) =>
-        list.length - term.parts.length >= 2 &&
+        wordCount - term.parts.length >= 2 &&
         normalized(result.translation) === normalized(term.english),
     )
   )
@@ -127,6 +209,25 @@ export function validate(q: Query, raw: unknown) {
   )
     throw new InvalidAnswer("hints");
   return result;
+}
+export function validate(q: Query, raw: unknown) {
+  return validateScoped(tokens(q), null, target(q), raw);
+}
+export function validateSentence(q: Query, range: TextRange, raw: unknown) {
+  const list = tokens(q);
+  const all = sentences(q.paragraph);
+  if (!all.some((s) => s.start === range.start && s.end === range.end)) {
+    throw new InvalidAnswer("parts");
+  }
+  const ids = sentenceWordIds(q, range, list);
+  if (!ids.length) throw new InvalidAnswer("parts");
+  const allowedIds = new Set(ids);
+  const globalSelected = target(q);
+  const selected =
+    globalSelected !== null && allowedIds.has(globalSelected)
+      ? globalSelected
+      : null;
+  return validateScoped(list, allowedIds, selected, raw);
 }
 
 export function termForWord(a: Answer, id: number, form: string) {

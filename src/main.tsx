@@ -6,6 +6,7 @@ import { Contents, outline, atWord, wordIndex } from "./Contents";
 import { SelectionHelp } from "./SelectionHelp";
 import { Home } from "./Home";
 import { mark, isBuiltIn, progress, type Item } from "./library";
+import { sentenceRanges } from "./sentenceHelp";
 
 import { createRoot } from "react-dom/client";
 import {
@@ -30,10 +31,42 @@ function App() {
 }
 
 // Keep original word spans and offsets inside printed links.
-function prose(text: string, links: PrintedLink[] = []) {
+function prose(
+  text: string,
+  links: PrintedLink[] = [],
+  selected?: { start: number; end: number },
+) {
   const output: ReactNode[] = [];
   let part: ReactNode[] = [];
   let i = 0;
+  function content(segment: string, index: number, word: boolean) {
+    const end = index + segment.length;
+    const before = selected
+      ? Math.max(0, Math.min(segment.length, selected.start - index))
+      : segment.length;
+    const after = selected
+      ? Math.max(0, Math.min(segment.length, selected.end - index))
+      : segment.length;
+    const pieces: ReactNode[] = [];
+    if (before > 0) pieces.push(segment.slice(0, before));
+    if (after > before)
+      pieces.push(
+        <span className="selected" key={"selected" + index}>
+          {segment.slice(before, after)}
+        </span>,
+      );
+    if (after < segment.length) pieces.push(segment.slice(after));
+    const children = !!selected && selected.start < end && selected.end > index
+      ? pieces
+      : segment;
+    return word ? (
+      <span key={index} data-start={index}>
+        {children}
+      </span>
+    ) : (
+      children
+    );
+  }
   function finish() {
     const link = links[i++];
     if (part.length) {
@@ -55,21 +88,20 @@ function prose(text: string, links: PrintedLink[] = []) {
   for (const { segment, index, isWordLike } of words(text)) {
     while (links[i] && index >= links[i].end) finish();
     const list = links[i] && index >= links[i].start ? part : output;
-    list.push(
-      isWordLike ? (
-        <span key={index} data-start={index}>
-          {segment}
-        </span>
-      ) : (
-        segment
-      ),
-    );
+    list.push(content(segment, index, !!isWordLike));
   }
   if (part.length) finish();
   return output;
 }
 
-const Text = memo(({ book }: { book: Book }) => {
+const Text = memo(
+  ({
+    book,
+    selection,
+  }: {
+    book: Book;
+    selection?: { passage: Passage; start: number; end: number; whole: boolean };
+  }) => {
   const starts = chapterStarts(book);
   const printed = book.printed ?? printedContents(book);
   for (const i of printed.starts) if (i > 0) starts.add(i);
@@ -84,23 +116,81 @@ const Text = memo(({ book }: { book: Book }) => {
             data-index={i}
             id={"passage-" + i}
           >
-            <span className="prose">{prose(text, printed.links[i])}</span>
+            <span className="prose">
+              {prose(
+                text,
+                printed.links[i],
+                selection?.whole && selection.passage === book.passages[i]
+                  ? selection
+                  : undefined,
+              )}
+            </span>
           </Tag>
         );
       })}
     </>
   );
-});
+  },
+);
 
-type Hit = { whole: boolean; passage: Passage; start: number; end: number };
-function hit(target: HTMLElement, book: Book, whole: boolean) {
+type Hit = {
+  whole: boolean;
+  passage: Passage;
+  start: number;
+  end: number;
+  sentence: { start: number; end: number };
+  explicitWords?: string[];
+};
+function hit(
+  target: HTMLElement,
+  book: Book,
+  whole: boolean,
+  pointOffset?: number,
+) {
   const block = target.closest<HTMLElement>("[data-index]");
   if (!block) return;
   const passage = book.passages[Number(block.dataset.index)];
-  if (whole) return { whole, passage, start: 0, end: passage.text.length };
-  if (target.dataset.start === undefined) return;
-  const start = Number(target.dataset.start);
-  return { whole, passage, start, end: start + target.innerText.length };
+  const word = target.closest<HTMLElement>("[data-start]");
+  const wordStart =
+    word?.dataset.start !== undefined
+      ? Number(word.dataset.start)
+      : (pointOffset ?? 0);
+  const ranges = sentenceRanges(passage.text);
+  const sentence =
+    ranges.find(
+      (range) =>
+        wordStart >= range.start &&
+        wordStart + (word?.innerText.length ?? 0) <= range.end,
+    ) ?? ranges[0];
+  if (!sentence) return;
+  if (whole)
+    return {
+      whole,
+      passage,
+      start: sentence.start,
+      end: sentence.end,
+      sentence,
+      explicitWords: [],
+    };
+  if (!word || word.dataset.start === undefined) return;
+  const start = Number(word.dataset.start);
+  return {
+    whole,
+    passage,
+    start,
+    end: start + word.innerText.length,
+    sentence,
+    explicitWords: [],
+  };
+}
+function offsetAtPoint(target: HTMLElement, x: number, y: number) {
+  const prose = target.closest(".prose");
+  const caret = document.caretRangeFromPoint?.(x, y);
+  if (!prose || !caret || !prose.contains(caret.startContainer)) return 0;
+  const range = document.createRange();
+  range.selectNodeContents(prose);
+  range.setEnd(caret.startContainer, caret.startOffset);
+  return range.toString().length;
 }
 
 function Reader({
@@ -152,6 +242,7 @@ function Reader({
   const [page, setPage] = useState(0),
     [count, setCount] = useState(1),
     [selection, select] = useState<Hit>();
+  const tappedWords = useRef(new Map<string, Set<string>>());
   const previous = useRef<{ target: EventTarget; time: number } | null>(null);
   const active = useRef<{
     id: number;
@@ -163,6 +254,20 @@ function Reader({
     link: HTMLAnchorElement | null;
   } | null>(null);
   const drag = useRef(0);
+  function withExplicitWords(hit: Hit, includeWord = false): Hit {
+    const key = JSON.stringify([
+      item.id,
+      hit.passage.spine,
+      hit.passage.paragraph,
+      hit.sentence.start,
+      hit.sentence.end,
+    ]);
+    const words = tappedWords.current.get(key) ?? new Set<string>();
+    if (includeWord && !hit.whole)
+      words.add(hit.passage.text.slice(hit.start, hit.end));
+    if (includeWord) tappedWords.current.set(key, words);
+    return { ...hit, explicitWords: Array.from(words) };
+  }
   function cancel() {
     clearTimeout(active.current?.timer);
     active.current = null;
@@ -246,7 +351,7 @@ function Reader({
     const block =
       flow.current!.children[book.passages.indexOf(selection.passage)];
     const chosen = selection.whole
-      ? block
+      ? null
       : block.querySelector('[data-start="' + selection.start + '"]');
     chosen?.classList.add("selected");
     dialog.current!.showModal();
@@ -263,7 +368,9 @@ function Reader({
     const target = e.target as HTMLElement;
     const link = target.closest<HTMLAnchorElement>(".printed-link");
     const paragraph =
-      !link && target.closest(".prose") && hit(target, book, true);
+      !link &&
+      target.closest(".prose") &&
+      hit(target, book, true, offsetAtPoint(target, e.clientX, e.clientY));
     e.currentTarget.setPointerCapture(e.pointerId);
     active.current = {
       id: e.pointerId,
@@ -276,7 +383,7 @@ function Reader({
         if (active.current && (paragraph || link)) {
           active.current.held = true;
           previous.current = null;
-          if (paragraph) select(paragraph);
+          if (paragraph) select(withExplicitWords(paragraph));
         }
       }, 550),
     };
@@ -327,7 +434,7 @@ function Reader({
     ) {
       e.preventDefault();
       previous.current = null;
-      select(word);
+      select(withExplicitWords(word, true));
     } else previous.current = word ? { target, time: e.timeStamp } : null;
   }
   // Columns run left to right. Locate the first word without measuring every preceding page.
@@ -354,7 +461,8 @@ function Reader({
   }
   function inspect() {
     const { node } = firstWord(page);
-    if (node) select(hit(node, book, true));
+    const selected = node && hit(node, book, true);
+    if (selected) select(withExplicitWords(selected));
   }
   useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
@@ -448,7 +556,7 @@ function Reader({
             ref={flow}
             style={{ columnGap: gap }}
           >
-            <Text book={book} />
+            <Text book={book} selection={selection} />
           </article>
         </div>
       </div>
@@ -490,7 +598,7 @@ function Reader({
         role="group"
         aria-label="Reading controls"
       >
-        <button onClick={inspect}>Paragraph help</button>
+        <button onClick={inspect}>Sentence help</button>
         <div className="word-choice">
           <select ref={wordChoice} aria-label="Word on this page" lang="de">
             {pageWords.map((node, i) => (
@@ -504,7 +612,8 @@ function Reader({
             onClick={() => {
               const node = pageWords[wordChoice.current!.selectedIndex];
               if (!node) return;
-              select(hit(node, book, false));
+              const selected = hit(node, book, false);
+              if (selected) select(withExplicitWords(selected, true));
             }}
           >
             Word help
