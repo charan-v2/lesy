@@ -679,6 +679,35 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   expect(posts).toBe(1);
 });
 
+test("DICT-9 · the same word and sentence entry share a flat row and no line before More", async ({ page }, info) => {
+  await setup(page, { stream: "immediate" });
+  await page.goto("/");
+  await openImported(page, "Der Garten ist schön.");
+  const dialog = page.getByRole("dialog");
+  const row = dialog.locator(".dictionary-card").filter({ hasText: "der Garten" });
+  const styles = async () => row.evaluate(el => {
+    const css = (selector: string) => getComputedStyle(el.querySelector(selector)!);
+    const root = getComputedStyle(el);
+    return { padding: root.padding, background: root.backgroundColor, radius: root.borderRadius, inlineBorder: root.borderInlineStartWidth, lemmaSize: css(".definition strong").fontSize, posSize: css(".definition small").fontSize, senseSize: css(".dictionary-sense").fontSize, formSize: css(".dictionary-forms").fontSize, moreBorder: css(".dictionary-more").borderTopWidth, moreMargin: css(".dictionary-more").marginTop };
+  });
+  await tapWord(page, "Garten");
+  await expect(row.getByText("garden", { exact: true })).toBeVisible();
+  const word = await styles();
+  expect(word).toMatchObject({ background: "rgba(0, 0, 0, 0)", radius: "0px", inlineBorder: "0px", moreBorder: "0px" });
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(1);
+  await page.screenshot({path: info.outputPath("word-help.png")});
+  await row.getByText("More", { exact: true }).tap();
+  await expect(row.getByText("a garden plot", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Close", { exact: true }).tap();
+  await hold(page, "Garten");
+  await expect(row.getByText("garden", { exact: true })).toBeVisible();
+  expect(await styles()).toEqual(word);
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(1);
+  await page.screenshot({path: info.outputPath("sentence-help.png")});
+  await row.getByText("More", { exact: true }).tap();
+  await expect(row.getByText("a garden plot", { exact: true })).toBeVisible();
+});
+
 test("DICT-9 · dictionary and contextual vocabulary share one grouped list and one truthful source footer", async ({
   page,
 }) => {
