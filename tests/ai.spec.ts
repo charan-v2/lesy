@@ -913,10 +913,7 @@ test("DICT-1 DICT-2 AI-5 · pending word lookup, paragraph analysis and another 
   await expect(dialog.locator(".dictionary-forms")).toContainText("die");
   await expect(dialog).toContainText("plural:");
   await expect(dialog).toContainText("Flaschen");
-  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
-    "href",
-    "https://creativecommons.org/licenses/by-sa/4.0/",
-  );
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveCount(0);
   await expect.poll(() => qa.dictionaryCalls.length).toBe(2);
   expect(qa.dictionaryCalls.map(({ word }) => word)).toEqual(["trug", "Flasche"]);
   expect(qa.calls).toHaveLength(1);

@@ -109,7 +109,7 @@ for (const source of ["Library", "Files"]) {
     ).toBeVisible();
     await expect(
       page.getByRole("dialog").getByRole("link", { name: "CC BY-SA 4.0" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await page.getByLabel("Close").tap();
     await page.getByLabel("Next page").tap();
     const saved = await count.textContent();

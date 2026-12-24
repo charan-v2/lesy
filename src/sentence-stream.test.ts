@@ -723,6 +723,39 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     }
   });
 
+  it("AI-38 · harmless ASCII arrows in a generated hint do not abort the stream", async () => {
+    const h = makeHarness({
+      sseResponse: () => new Response(makeFragmentedStream(makeChunkedSseEvents(JSON.stringify({
+        selected: { ...s1Wire, hint: "Notice ‘stieg’ -> ‘ein’ at the end." }, rest: [s0Wire],
+      }))), { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+    });
+    const res = await serve(makeNdjsonRequest({ paragraph, selection: null, sentence: s1 }), baseEnv, h.transport, h.run);
+    const events = await readNdjson(res);
+    expect(events.map(event => event.type)).toEqual(["sentence", "sentence", "complete"]);
+    expect(events[0]).toMatchObject({ answer: { hint: "Notice ‘stieg’ → ‘ein’ at the end." } });
+    expect(h.calls.filter(call => call.event === "success")).toHaveLength(1);
+    expect(h.calls.filter(call => call.event === "failed")).toHaveLength(0);
+  });
+
+  it("AI-38 · invalid model text still fails with only fixed diagnostic codes", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const [hint, reason] of [["<private>", "unsafe-character"], ["   ", "empty"], ["x".repeat(351), "length"], ["invalid\u0000control", "unsafe-character"]]) {
+        warn.mockClear();
+        const h = makeHarness({ sseResponse: () => new Response(makeFragmentedStream(makeChunkedSseEvents(JSON.stringify({
+          selected: { ...s1Wire, hint }, rest: [s0Wire],
+        }))), { status: 200, headers: { "Content-Type": "text/event-stream" } }) });
+        const res = await serve(makeNdjsonRequest({ paragraph, selection: null, sentence: s1 }), baseEnv, h.transport, h.run);
+        const events = await readNdjson(res);
+        expect(events).toMatchObject([{ type: "error", allowance: { remaining: 30 } }]);
+        expect(h.calls.filter(call => call.event === "failed")).toHaveLength(1);
+        expect(h.calls.filter(call => call.event === "success")).toHaveLength(0);
+        expect(h.getDispatchCount()).toBe(1);
+        expect(warn.mock.calls).toEqual([["Lesy guest failure", "answer-text", "hint", reason]]);
+      }
+    } finally { warn.mockRestore(); }
+  });
+
   it("keeps an individually oversized sentence a one-answer server batch", async () => {
     const longSentence = `${"Wort ".repeat(35).trim()}.`;
     const [range] = sentences(longSentence);

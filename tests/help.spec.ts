@@ -17,7 +17,7 @@ test("HELP-1 HELP-6 · no canned sample answers or automatic submissions", async
   await verb.tap();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("German dictionary")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: "Optional contextual AI" }),
   ).toBeVisible();

@@ -141,18 +141,27 @@ export class InvalidAnswer extends Error {
     | "selection"
     | "hints"
     | "translation-gloss";
-  constructor(code: InvalidAnswer["code"]) {
+  readonly textIssue?: {
+    field: "lemma" | "german" | "english" | "translation" | "hint" | "strongerHint";
+    reason: "empty" | "length" | "unsafe-character";
+  };
+  constructor(code: InvalidAnswer["code"], textIssue?: InvalidAnswer["textIssue"]) {
     super("Invalid answer");
     this.code = code;
+    this.textIssue = textIssue;
   }
 }
-function check(text: string, max: number) {
-  if (
-    !text.trim() ||
-    text.length > max ||
-    /[<>\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/.test(text)
-  )
-    throw new InvalidAnswer("text");
+function check(text: string, max: number, field: NonNullable<InvalidAnswer["textIssue"]>["field"]) {
+  const reason = !text.trim() ? "empty" : text.length > max ? "length" :
+    /[<>\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/.test(text) ? "unsafe-character" : undefined;
+  if (reason) throw new InvalidAnswer("text", { field, reason });
+}
+// Harmless arrow notation is common in language explanations. Normalize only
+// whitespace-delimited arrows; markup and controls still fail validation.
+function normalizeHint(text: string) {
+  return text.replace(/(?<=\s)(<->|->|<-|=>)(?=\s)/g, (arrow) => (
+    { "<->": "↔", "->": "→", "<-": "←", "=>": "⇒" }[arrow] ?? arrow
+  ));
 }
 function validateScoped(
   list: ReturnType<typeof tokens>,
@@ -161,12 +170,14 @@ function validateScoped(
   raw: unknown,
 ) {
   const result = format.parse(raw);
+  result.hint = normalizeHint(result.hint);
+  result.strongerHint = normalizeHint(result.strongerHint);
   const seen = new Set<number>();
   if (result.terms.length > 6) throw new InvalidAnswer("terms");
   for (const t of result.terms) {
-    check(t.lemma, 100);
-    check(t.german, 300);
-    check(t.english, 180);
+    check(t.lemma, 100, "lemma");
+    check(t.german, 300, "german");
+    check(t.english, 180, "english");
     if (!t.parts.length || t.parts.length > 6) throw new InvalidAnswer("parts");
     for (const part of t.parts) {
       if (seen.has(part.id)) throw new InvalidAnswer("duplicate");
@@ -178,7 +189,7 @@ function validateScoped(
   }
   if (selected !== null && !seen.has(selected))
     throw new InvalidAnswer("selection");
-  check(result.translation, 3000);
+  check(result.translation, 3000, "translation");
   // Compare complete fields only. A short greeting or a whole idiom can
   // legitimately translate to its gloss.
   const normalized = (value: string) =>
@@ -199,8 +210,8 @@ function validateScoped(
     )
   )
     throw new InvalidAnswer("translation-gloss");
-  check(result.hint, 350);
-  check(result.strongerHint, 350);
+  check(result.hint, 350, "hint");
+  check(result.strongerHint, 350, "strongerHint");
   if (
     result.hint.trim() === result.strongerHint.trim() ||
     [result.hint, result.strongerHint].some((h) =>

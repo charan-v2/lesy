@@ -361,31 +361,6 @@ summary {
 .vocabulary-source {
   font-style: italic;
 }
-.dictionary-attribution {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  border-top: 1px solid #e1e6dc;
-  padding-top: 8px;
-  color: #758076;
-  font: 10px/1.4 system-ui;
-}
-.dictionary-attribution a {
-  color: #647366;
-}
-.dictionary-attribution details {
-  flex-basis: 100%;
-}
-.dictionary-attribution summary {
-  font-size: 11px;
-  line-height: 28px;
-}
-.dictionary-privacy {
-  margin: 4px 0 12px;
-  color: #758076;
-  font: 12px/1.4 system-ui;
-}
 .contextual-help {
   border-top: 1px solid #dfe4da;
   padding-top: 8px;
@@ -811,6 +786,18 @@ dialog.contents-page {
   padding: 10px 0;
   color: #215947;
 }
+.user-sheet .privacy-details {
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .user-sheet .privacy-details p + p {
   margin-top: 12px;
+}
+.user-sheet .privacy-details h3 {
+  font: 600 15px/1.5 system-ui;
+  margin: 20px 0 8px;
+}
+.user-sheet .privacy-details a {
+  color: #215947;
 }

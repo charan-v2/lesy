@@ -632,13 +632,13 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   await expect(dialog.getByLabel("German dictionary")).toBeVisible();
   await expect(dialog.getByText("garden", { exact: true })).toBeVisible();
   await expect(dialog.getByText("a garden plot", { exact: true })).toBeHidden();
-  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(1);
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(0);
   await expect(
     dialog.getByRole("link", { name: "Wiktionary via Kaikki" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     dialog.getByRole("link", { name: "CC BY-SA 4.0" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(dialog.getByText(/dump|extracted/)).toHaveCount(0);
   await dialog.getByText("More", { exact: true }).tap();
   await expect(
@@ -654,7 +654,7 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   await expect(
     dialog.locator(".dictionary-card").filter({ hasText: "der Garten" }),
   ).toHaveCount(1);
-  await expect(dialog.locator(".sentence-vocabulary .dictionary-attribution")).toHaveCount(1);
+  await expect(dialog.locator(".sentence-vocabulary .dictionary-attribution")).toHaveCount(0);
   await expect(dialog.locator(".result strong, .contextual-vocabulary-row strong")).toHaveCount(0);
   await expect(dialog.getByText("a garden plot", { exact: true })).toBeVisible();
   await dialog
@@ -694,7 +694,7 @@ test("DICT-9 · the same word and sentence entry share a flat row and no line be
   await expect(row.getByText("garden", { exact: true })).toBeVisible();
   const word = await styles();
   expect(word).toMatchObject({ background: "rgba(0, 0, 0, 0)", radius: "0px", inlineBorder: "0px", moreBorder: "0px" });
-  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(1);
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(0);
   await page.screenshot({path: info.outputPath("word-help.png")});
   await row.getByText("More", { exact: true }).tap();
   await expect(row.getByText("a garden plot", { exact: true })).toBeVisible();
@@ -702,13 +702,13 @@ test("DICT-9 · the same word and sentence entry share a flat row and no line be
   await hold(page, "Garten");
   await expect(row.getByText("garden", { exact: true })).toBeVisible();
   expect(await styles()).toEqual(word);
-  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(1);
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(0);
   await page.screenshot({path: info.outputPath("sentence-help.png")});
   await row.getByText("More", { exact: true }).tap();
   await expect(row.getByText("a garden plot", { exact: true })).toBeVisible();
 });
 
-test("DICT-9 · dictionary and contextual vocabulary share one grouped list and one truthful source footer", async ({
+test("DICT-9 · dictionary and contextual vocabulary share one grouped list without attribution clutter", async ({
   page,
 }) => {
   await setup(page, { stream: "immediate", contextualStanding: true });
@@ -742,20 +742,10 @@ test("DICT-9 · dictionary and contextual vocabulary share one grouped list and 
     ),
   );
   expect(rowStyles[0]).toEqual(rowStyles[1]);
-  const source = dialog.locator(".sentence-vocabulary .dictionary-attribution");
-  await expect(source).toHaveCount(1);
-  await expect(source).toContainText("Dictionary source");
-  await expect(source.getByRole("link", { name: "Wiktionary via Kaikki" })).toHaveAttribute(
-    "href",
-    "https://kaikki.org/dictionary/German/",
-  );
-  await expect(source.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
-    "href",
-    "https://creativecommons.org/licenses/by-sa/4.0/",
-  );
-  await expect(source).toContainText("Contextual meanings are selected with AI");
-  await expect(source.getByText("Source and license")).toBeVisible();
-  await expect(source.getByText(/dump|extracted/)).toHaveCount(0);
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(0);
+  await expect(dialog.getByText("Wiktionary via Kaikki")).toHaveCount(0);
+  await expect(dialog.getByText("Source and license")).toHaveCount(0);
+  await expect(dialog.getByText(/Only this word is sent/)).toHaveCount(0);
 });
 
 test("HELP-7 · sheet expands by keyboard or upward drag and collapses before closing", async ({

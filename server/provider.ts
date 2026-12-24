@@ -397,10 +397,12 @@ function incompleteStats(raw: unknown) {
 export class GenerationFailure extends Error {
   readonly stage: string;
   readonly completion?: ReturnType<typeof incompleteStats>;
-  constructor(stage: string, completion?: ReturnType<typeof incompleteStats>) {
+  readonly textIssue?: InvalidAnswer["textIssue"];
+  constructor(stage: string, completion?: ReturnType<typeof incompleteStats>, textIssue?: InvalidAnswer["textIssue"]) {
     super("Generation failed");
     this.stage = stage;
     this.completion = completion;
+    this.textIssue = textIssue;
   }
 }
 export async function generate(
@@ -559,7 +561,7 @@ export async function generate(
     return { answer, micros };
   } catch (error) {
     if (error instanceof InvalidAnswer)
-      throw new GenerationFailure("answer-" + error.code);
+      throw new GenerationFailure("answer-" + error.code, undefined, error.textIssue);
     if (error instanceof GenerationFailure) throw error;
     if (error instanceof Error && error.name === "TimeoutError")
       stage = "timeout";
@@ -576,7 +578,7 @@ Use paragraph only as context. Analyze only the supplied selectedSentence and op
 Candidate keys: word w=id, f=form, e=entries; entry i=id, l=lemma, p=part of speech, g=gender, pl=plural, s=senses; sense i=id, g=English gloss. Copy exact entry and sense IDs.
 For each supplied sentence, translate the complete sentence into natural English, preserving who did what, when and where; never put a word gloss there.
 Choose one to three useful terms ONLY from that sentence's dictionary candidates. Prioritize ambiguous senses and genuine separable verbs or idioms over obvious words; omit standalone filler unless the selected word is being explained. Return exact entryId and senseId values and only global paragraph word IDs in that sentence. Never invent dictionary data. For a phrase, use its exact supplied candidate and explain it as a whole. Include a noun's definite article when supplied; give a separable verb one infinitive with its finite and detached parts, never an auxiliary partner.
-Only the selectedSentence answer may contain focus, and only when selectedWord is supplied. Keep the German paraphrase short and do not restate the English gloss or a hint. Give two short progressive English hints. Each hint must quote exact German from that answer's sentence. First give an actionable attention cue without translating (e.g. "Look at ‘rief’ and the final word ‘an’"). Second explain the quoted phrase’s real role in context in one sentence, with a concise English example only if useful. Never use generic story advice. Past auxiliary + participle indicates an earlier event (past perfect); do not call it Perfekt.`;
+Only the selectedSentence answer may contain focus, and only when selectedWord is supplied. Keep the German paraphrase short and do not restate the English gloss or a hint. Give two short progressive English hints (each nonempty, under 250 characters). Use plain prose or Unicode arrows, never HTML, angle brackets or control characters. Each hint must quote exact German from that answer's sentence. First give an actionable attention cue without translating (e.g. "Look at ‘rief’ and the final word ‘an’"). Second explain the quoted phrase’s real role in context in one sentence, with a concise English example only if useful. Never use generic story advice. Past auxiliary + participle indicates an earlier event (past perfect); do not call it Perfekt.`;
 
 const isJsonWs = (ch: string) =>
   ch === " " || ch === "\t" || ch === "\r" || ch === "\n";
@@ -1253,7 +1255,7 @@ export async function openSentenceStream(
         } catch (error) {
           await reader.cancel().catch(() => {});
           if (error instanceof InvalidAnswer) {
-            throw new GenerationFailure("answer-" + error.code);
+            throw new GenerationFailure("answer-" + error.code, undefined, error.textIssue);
           }
           if (error instanceof GenerationFailure) throw error;
           if (error instanceof Error && error.name === "TimeoutError") {
@@ -1273,7 +1275,7 @@ export async function openSentenceStream(
     };
   } catch (error) {
     if (error instanceof InvalidAnswer) {
-      throw new GenerationFailure("answer-" + error.code);
+      throw new GenerationFailure("answer-" + error.code, undefined, error.textIssue);
     }
     if (error instanceof GenerationFailure) throw error;
     if (error instanceof Error && error.name === "TimeoutError") {

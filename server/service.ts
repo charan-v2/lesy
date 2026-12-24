@@ -534,6 +534,9 @@ export async function serve(
                       error instanceof GenerationFailure
                         ? error.stage
                         : "unknown",
+                      ...(error instanceof GenerationFailure && error.textIssue
+                        ? [error.textIssue.field, error.textIssue.reason]
+                        : []),
                     );
                   }
                   const failedAllowance = await settleFailed();

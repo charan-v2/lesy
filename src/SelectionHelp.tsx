@@ -434,9 +434,6 @@ export function SelectionHelp({
           preferredSenseIds={preferredSenseIds}
           preferAdjective={followsNoun(passage.text, end)}
         />
-        <p className="dictionary-privacy">
-          Only this word is sent to Lesy’s dictionary; the passage stays here.
-        </p>
         <ContextualHelp
           bookId={bookId}
           selection={selection}
@@ -569,7 +566,6 @@ function SentenceVocabulary({
         return true;
       })
     : [];
-  const attribution = items.find(({ result }) => result)?.result?.attribution;
   const additionalItems = excludeWord
     ? items.filter(
         ({ word }) => word.normalize("NFC") !== excludeWord.normalize("NFC"),
@@ -584,7 +580,6 @@ function SentenceVocabulary({
           key={result.entries[0]?.lemma ?? word}
           word={word}
           prefetched={result}
-          showAttribution={false}
           preferAdjective={Array.from(
             new Intl.Segmenter("de", { granularity: "word" }).segment(
               sentenceText,
@@ -619,12 +614,6 @@ function SentenceVocabulary({
           )}
         </section>
       ))}
-      {attribution && (entries.length > 0 || contextualTerms.length > 0) && (
-        <DictionaryAttribution
-          attribution={attribution}
-          contextual={contextualTerms.length > 0}
-        />
-      )}
       {loading && <p role="status">Finding more dictionary vocabulary…</p>}
       {failed && (
         <aside role="alert">
@@ -1178,13 +1167,11 @@ function DictionaryCard({
   preferredSenseIds = [],
   preferAdjective = false,
   prefetched,
-  showAttribution = true,
 }: {
   word: string;
   preferredSenseIds?: string[];
   preferAdjective?: boolean;
   prefetched?: DictionaryResponse;
-  showAttribution?: boolean;
 }) {
   const [attempt, retry] = useState(0);
   const [state, setState] = useState<
@@ -1304,49 +1291,10 @@ function DictionaryCard({
       ) : (
         <p>No dictionary entry found.</p>
       )}
-      {showAttribution && (
-        <DictionaryAttribution attribution={result.attribution} />
-      )}
     </section>
   );
 }
 
-function DictionaryAttribution({
-  attribution,
-  contextual = false,
-}: {
-  attribution: DictionaryResponse["attribution"];
-  contextual?: boolean;
-}) {
-  return (
-    <footer className="dictionary-attribution">
-      {contextual && <span>Dictionary source:</span>}
-      <a href={attribution.sourceUrl} target="_blank" rel="noreferrer">
-        Wiktionary via Kaikki
-      </a>
-      <a href={attribution.licenseUrl} target="_blank" rel="noreferrer">
-        {attribution.license}
-      </a>
-      {contextual && (
-        <span>Contextual meanings are selected with AI. Dictionary glosses come from Wiktionary.</span>
-      )}
-      <details>
-        <summary>Source and license</summary>
-        <p>{attribution.text}</p>
-        <p>
-          Dataset {attribution.datasetVersion}; license: {attribution.license}.
-        </p>
-        <a href={attribution.sourceUrl} target="_blank" rel="noreferrer">
-          Full source
-        </a>
-        {" · "}
-        <a href={attribution.licenseUrl} target="_blank" rel="noreferrer">
-          Full license
-        </a>
-      </details>
-    </footer>
-  );
-}
 const labels = ["Vocabulary", "Hints", "Translation"];
 function ParagraphTabs({
   tab,

@@ -1,3 +1,4 @@
+import dictionarySource from "../server/dictionary/source.json";
 import { allowHelp, permitted, dismissTip } from "./preferences";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient, Session } from "@supabase/auth-js";
@@ -204,24 +205,48 @@ function Privacy() {
       ) : (
         <small>We’ll ask before sending a new lookup.</small>
       )}
-      <details className="privacy-details">
-        <summary>Privacy &amp; data</summary>
-        <p>
-          A 30-day cookie tracks this browser’s allowance. Shared networks have
-          hourly limits. Saved help stays in this tab.
-        </p>
-        <p>
-          For new help, OpenRouter and Parasail receive the current paragraph
-          and any selected word from a sample or imported book. One lookup may
-          analyze two nearby sentences in that paragraph. The rest stays here.
-        </p>
-      </details>
       {failed && (
         <p role="alert">
           Couldn’t update this browser’s preference. Check site storage.
         </p>
       )}
     </>
+  );
+}
+function PrivacyDetails() {
+  return (
+    <details className="privacy-details">
+      <summary>Privacy &amp; data</summary>
+      <p>
+        A 30-day cookie tracks this browser’s AI allowance. Shared networks have
+        hourly limits. Saved help stays in this tab.
+      </p>
+      <p>
+        Only individual words are sent to Lesy’s dictionary; the passage stays
+        on your device. Dictionary lookups are free and do not use AI.
+      </p>
+      <p>
+        For new AI help, OpenRouter and Parasail receive the current paragraph
+        and any selected word from a sample or imported book. One lookup may
+        analyze two nearby sentences in that paragraph. The rest stays here.
+      </p>
+      <h3>Dictionary sources &amp; licenses</h3>
+      <p>{dictionarySource.attribution}</p>
+      <p>
+        Lesy uses adapted and compacted dictionary entries, including selected
+        English glosses and normalized forms; contextual AI suggestions may
+        select a sense. Dictionary data remains under its original license.
+      </p>
+      <p>
+        <a href="https://kaikki.org/dictionary/German/" target="_blank" rel="noreferrer">Wiktionary via Kaikki</a>
+        {" · "}
+        <a href={dictionarySource.sourceNotice} target="_blank" rel="noreferrer">Wiktionary contributors and copyright</a>
+        {" · "}
+        <a href={dictionarySource.licenseUrl} target="_blank" rel="noreferrer">{dictionarySource.license}</a>
+        {" · "}
+        <a href={dictionarySource.sourceUrl} target="_blank" rel="noreferrer">Source dataset</a>
+      </p>
+    </details>
   );
 }
 export function Account({ children }: { children?: React.ReactNode }) {
@@ -399,13 +424,11 @@ export function Account({ children }: { children?: React.ReactNode }) {
   );
 }
 export function User() {
-  const { auth, session } = useAccount();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
-        disabled={!auth && !session}
         aria-label="User"
         aria-haspopup="dialog"
         onClick={() => {
@@ -440,7 +463,7 @@ export function User() {
               ×
             </button>
           </header>
-          <div className="content">{open && <Account />}</div>
+          <div className="content">{open && <><Account /><PrivacyDetails /></>}</div>
         </div>
       </dialog>
     </>

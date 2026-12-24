@@ -19,13 +19,21 @@ for (const mobile of [true, false]) {
         ? { width: 320, height: 568 }
         : { width: 1280, height: 850 },
     });
-    test("LIB-1 LIB-3 · same shelf, disabled User and a single plus that opens Files", async ({
+    test("LIB-1 LIB-3 · same shelf, accessible User credits and a single plus that opens Files", async ({
       page,
     }) => {
       await page.goto("/");
       const user = page.getByRole("button", { name: "User", exact: true });
       await expect(user).toBeVisible({ timeout: 1800 });
-      await expect(user).toBeDisabled();
+      await expect(user).toBeEnabled();
+      await user.click();
+      const dialog = page.getByRole("dialog", { name: "Reading account" });
+      await dialog.getByText("Privacy & data", { exact: true }).click();
+      await expect(dialog.getByRole("link", { name: "Wiktionary via Kaikki" })).toBeVisible();
+      await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/4.0/");
+      await expect(dialog).toContainText("Only individual words");
+      await expect(dialog).toContainText("adapted");
+      await dialog.getByRole("button", { name: "Close" }).click();
       const sign = page.getByRole("button", { name: "Import EPUB" });
       await expect(
         imports(page).getByRole("button", { name: "Import EPUB" }),

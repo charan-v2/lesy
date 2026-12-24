@@ -28,7 +28,7 @@ test("picker recovers from invalid files and identifies the second occurrence", 
   await expect(dialog).toBeHidden();
   await lights.nth(1).tap();
   await expect(dialog.getByLabel("German dictionary")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: "Optional contextual AI" }),
   ).toBeVisible();
@@ -194,10 +194,8 @@ test("HELP-6 · sample dictionary is free and paragraph help stays unavailable",
     await word.tap();
     await word.tap();
     await expect(dialog.getByLabel("German dictionary")).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
-    await expect(dialog).toContainText(
-      "Only this word is sent to Lesy’s dictionary; the passage stays here.",
-    );
+    await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveCount(0);
+    await expect(dialog).not.toContainText("Only this word is sent");
     await capture("Word");
     await page.touchscreen.tap(100, 80);
     await expect(dialog).toBeHidden();
@@ -353,7 +351,7 @@ test("DICT-2 · explicit misses and network failures never request AI", async ({
   await stieg.tap();
   await stieg.tap();
   await expect(dialog).toContainText("No dictionary entry found.");
-  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).tap();
 
   const ein = page.locator("article p").nth(1).getByText("ein", { exact: true });
