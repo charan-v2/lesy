@@ -295,11 +295,13 @@ export function vocabulary(terms: Answer["terms"]) {
         t.pos ?? "",
       );
     if (
-      t.parts.length === 1 &&
-      (grammatical ||
-        filler.has(lemma) ||
-        (filler.has(t.parts[0].form.toLocaleLowerCase("de")) &&
-          t.pos !== "phrase"))
+      filler.has(lemma) ||
+      (grammatical && !lemma.includes(" ")) ||
+      (t.parts.length === 1 &&
+        filler.has(t.parts[0].form.toLocaleLowerCase("de")) &&
+        t.pos !== "phrase" &&
+        t.pos !== "prep_phrase" &&
+        t.pos !== "proverb")
     )
       return false;
     const key =
@@ -313,6 +315,38 @@ export function vocabulary(terms: Answer["terms"]) {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
+  });
+}
+export function uncoveredVocabulary(
+  terms: Answer["terms"],
+  dictionaryEntries: ReadonlyArray<{
+    lemma: string;
+    senses: ReadonlyArray<{ id: string }>;
+  }>,
+) {
+  const normalizeLemma = (lemma: string) =>
+    lemma
+      .normalize("NFC")
+      .trim()
+      .toLocaleLowerCase("de")
+      .replace(/^(der|die|das)\s+/u, "")
+      .replace(/\s+/g, " ");
+  const lemmas = new Set(dictionaryEntries.map(({ lemma }) => normalizeLemma(lemma)));
+  const senses = new Set(
+    dictionaryEntries.flatMap(({ senses: entries }) =>
+      entries.map(({ id }) => id),
+    ),
+  );
+  return vocabulary(terms).filter((term) => {
+    if (term.senseId && senses.has(term.senseId)) return false;
+    if (
+      term.pos === "phrase" ||
+      term.pos === "prep_phrase" ||
+      term.pos === "proverb" ||
+      (term.pos === "verb" && term.parts.length > 1)
+    )
+      return true;
+    return !lemmas.has(normalizeLemma(term.lemma));
   });
 }
 export function paraphrase(t: Answer["terms"][number]) {

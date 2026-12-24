@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mergeAnswers, termForWord, type Answer } from "./help.ts";
+import {
+  mergeAnswers,
+  termForWord,
+  uncoveredVocabulary,
+  vocabulary,
+  type Answer,
+} from "./help.ts";
 
 const existing: Answer = {
   terms: [
@@ -110,5 +116,91 @@ describe("AI-34 · Cached paragraph merge", () => {
 
     expect(termForWord(cached, 4, "Bank")).toEqual(cached.terms[0]);
     expect(termForWord(cached, 4, "bank")).toBeUndefined();
+  });
+
+  it("AI-29 · omits standalone function words even across multiple tokens", () => {
+    const terms: Answer["terms"] = [
+      {
+        lemma: "und",
+        pos: "conjunction",
+        german: "Verbindet Wörter.",
+        english: "and",
+        parts: [
+          { id: 1, form: "und" },
+          { id: 2, form: "und" },
+        ],
+      },
+      {
+        lemma: "je nachdem",
+        pos: "phrase",
+        german: "Eine feste Wendung.",
+        english: "depending on",
+        parts: [
+          { id: 3, form: "je" },
+          { id: 4, form: "nachdem" },
+        ],
+      },
+    ];
+
+    expect(vocabulary(terms).map(({ lemma }) => lemma)).toEqual([
+      "je nachdem",
+    ]);
+  });
+
+  it("hides dictionary-covered AI terms but keeps unmatched phrases and separable verbs", () => {
+    const terms: Answer["terms"] = [
+      {
+        lemma: "der Garten",
+        german: "Grüne Fläche.",
+        english: "garden",
+        parts: [{ id: 1, form: "Garten" }],
+      },
+      {
+        lemma: "Gartenfläche",
+        german: "Grüne Fläche.",
+        english: "garden plot",
+        senseId: "ds_1111111111111111",
+        parts: [{ id: 7, form: "Gartenfläche" }],
+      },
+      {
+        lemma: "die Flasche",
+        german: "Behälter.",
+        english: "bottle",
+        parts: [{ id: 2, form: "Flasche" }],
+      },
+      {
+        lemma: "aufstehen",
+        pos: "verb",
+        german: "Sich erheben.",
+        english: "to get up",
+        parts: [
+          { id: 3, form: "steht" },
+          { id: 4, form: "auf" },
+        ],
+      },
+      {
+        lemma: "ins Gras beißen",
+        pos: "phrase",
+        german: "Eine Redewendung.",
+        english: "to kick the bucket",
+        parts: [
+          { id: 5, form: "ins" },
+          { id: 6, form: "beißen" },
+        ],
+      },
+    ];
+
+    expect(
+      uncoveredVocabulary(terms, [
+        {
+          lemma: "Garten",
+          senses: [{ id: "ds_1111111111111111" }],
+        },
+        {
+          lemma: "der Flasche",
+          senses: [{ id: "ds_2222222222222222" }],
+        },
+      ]).map(({ lemma }) => lemma),
+    ).toEqual(["aufstehen", "ins Gras beißen"]);
   });
 });

@@ -29,6 +29,7 @@ import {
   validate,
   mergeAnswers,
   termForWord,
+  uncoveredVocabulary,
   type Answer,
   type Query,
 } from "./help";
@@ -54,6 +55,7 @@ import {
   SentenceHelpError,
   type SentenceAnswer,
   type SentenceBundle,
+  type SentenceRange,
 } from "./sentenceHelp";
 
 type Hit = {
@@ -69,11 +71,13 @@ function Result({
   word,
   wordForm,
   tab,
+  coveredDictionaryEntries,
 }: {
   answer: Answer;
   word: number | null;
   wordForm?: string;
   tab: string;
+  coveredDictionaryEntries?: DictionaryEntry[];
 }) {
   if (word === null && tab === "Hints")
     return (
@@ -97,12 +101,14 @@ function Result({
       : termForWord(answer, word, wordForm);
   const terms =
     word === null
-      ? vocabulary(answer.terms)
+      ? coveredDictionaryEntries
+        ? uncoveredVocabulary(answer.terms, coveredDictionaryEntries)
+        : vocabulary(answer.terms)
       : focused
         ? [focused]
         : [];
   if (!terms.length)
-    return <p>No vocabulary matches. Hints and Translation are available.</p>;
+    return coveredDictionaryEntries?.length ? null : <p>No vocabulary matches. Hints and Translation are available.</p>;
 
   return (
     <>
@@ -123,7 +129,12 @@ function Result({
     </>
   );
 }
-async function cacheKey(book: string, passage: Passage, user: string) {
+async function cacheKey(
+  book: string,
+  passage: Passage,
+  user: string,
+  sentence?: SentenceRange,
+) {
   const bytes = new TextEncoder().encode(
     JSON.stringify([
       user,
@@ -131,6 +142,7 @@ async function cacheKey(book: string, passage: Passage, user: string) {
       passage.spine,
       passage.paragraph,
       passage.text,
+      ...(sentence ? [sentence.start, sentence.end] : []),
     ]),
   );
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -332,7 +344,8 @@ function Help({
               <div>
                 Allow this and future AI help requests in this browser. When
                 you choose AI help in a sample or imported book, OpenRouter and
-                Parasail receive the current paragraph and any selected word.
+                Parasail receive the current paragraph as context, the selected
+                sentence and any selected word.
                 Ordinary dictionary lookup sends only the selected word to
                 Lesy’s dictionary; the passage stays here. Withdraw consent in
                 User.
@@ -341,7 +354,7 @@ function Help({
           ) : (
             <div>
               {whole
-                ? "Send this paragraph"
+                ? "Send this paragraph as context for the selected sentence"
                 : "Send this paragraph and the selected word"}{" "}
               to OpenRouter and Parasail for one lookup. The rest of the book
               stays on this device.
@@ -646,10 +659,10 @@ function SentenceAnalysis({
     let active = true;
     let unsubscribe = () => {};
     setCacheReady(false);
-    cacheKey(bookId, passage, user)
+    cacheKey(bookId, passage, user, sentence)
       .then((baseKey) => {
         if (!active) return;
-        const key = baseKey + ".sentence-v1";
+        const key = `${baseKey}.sentence-v2`;
         setCooldown(sentenceHelpCooling(key));
         unsubscribe = subscribeSentenceHelp(key, publishSentence, () => {
           if (!active) return;
@@ -899,6 +912,9 @@ function SentenceAnalysis({
               answer={currentAnswer}
               word={null}
               tab={tab}
+              coveredDictionaryEntries={dictionary.flatMap(({ result }) =>
+                result?.found ? result.entries : [],
+              )}
             />
           ) : focused ? (
             <Result
@@ -909,7 +925,11 @@ function SentenceAnalysis({
             />
           ) : null
         ) : (
-          <Result answer={currentAnswer} word={null} tab={tab} />
+          <Result
+            answer={currentAnswer}
+            word={null}
+            tab={tab}
+          />
           )}
           {busy && <div role="status">Preparing reading help…</div>}
           {problem &&
@@ -953,7 +973,8 @@ function SentenceAnalysis({
               <div>
                 Allow this and future AI help requests in this browser. When
                 you choose AI help in a sample or imported book, OpenRouter and
-                Parasail receive the current paragraph and any selected word.
+                Parasail receive the current paragraph as context, the selected
+                sentence and any selected word.
                 Ordinary dictionary lookup sends only the selected word to
                 Lesy’s dictionary; the passage stays here. Withdraw consent in
                 User.
@@ -962,7 +983,7 @@ function SentenceAnalysis({
           ) : (
             <div>
               {whole
-                ? "Send this paragraph"
+                ? "Send this paragraph as context for the selected sentence"
                 : "Send this paragraph and the selected word"}{" "}
               to OpenRouter and Parasail for one lookup. The rest of the book
               stays on this device.

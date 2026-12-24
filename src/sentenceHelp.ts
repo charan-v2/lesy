@@ -75,9 +75,9 @@ export function validateSentenceBundle(
   const ranges = sentenceRanges(paragraph);
   if (paragraph.length > limit || !isRange(selected, ranges))
     throw new SentenceHelpError();
-  if (bundle.sentences.length !== ranges.length)
+  if (bundle.sentences.length !== 1)
     throw new SentenceHelpError();
-  const sentences = bundle.sentences.map((rawSentence, index) => {
+  const sentences = bundle.sentences.map((rawSentence) => {
     const sentence = z
       .strictObject({
         start: z.int().nonnegative(),
@@ -85,12 +85,15 @@ export function validateSentenceBundle(
         answer: z.unknown(),
       })
       .parse(rawSentence);
-    const range = ranges[index];
-    if (sentence.start !== range.start || sentence.end !== range.end)
+    if (sentence.start !== selected.start || sentence.end !== selected.end)
       throw new SentenceHelpError();
     return {
       ...sentence,
-      answer: validateSentence({ paragraph, selection: null }, range, sentence.answer),
+      answer: validateSentence(
+        { paragraph, selection: null },
+        selected,
+        sentence.answer,
+      ),
     };
   });
   return {
@@ -138,8 +141,8 @@ export async function parseSentenceStream(
       );
     if (event.type === "complete") {
       if (
-        found.size !== ranges.length ||
-        !ranges.every((range) => found.has(`${range.start}:${range.end}`)) ||
+        found.size !== 1 ||
+        !found.has(`${selected.start}:${selected.end}`) ||
         !allowanceSchema.safeParse(event.allowance).success
       )
         throw new SentenceHelpError();
@@ -149,10 +152,7 @@ export async function parseSentenceStream(
     }
 
     const key = `${event.start}:${event.end}`;
-    if (
-      found.size === 0 &&
-      (event.start !== selected.start || event.end !== selected.end)
-    )
+    if (event.start !== selected.start || event.end !== selected.end)
       throw new SentenceHelpError();
     if (found.has(key)) throw new SentenceHelpError();
     const sentence = {
@@ -197,11 +197,7 @@ export async function parseSentenceStream(
     paragraph,
     selected,
     {
-      sentences: [
-        ...ranges.map((range) =>
-          found.get(`${range.start}:${range.end}`)!,
-        ),
-      ],
+      sentences: [found.get(`${selected.start}:${selected.end}`)!],
       allowance,
     },
   );

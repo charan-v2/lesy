@@ -14,7 +14,6 @@ type HelpBody = {
 type SentenceWindow = Window & {
   __sentenceRequests?: { body: HelpBody; accept: string | null }[];
   __releaseSentenceStream?: () => void;
-  __finishSentenceStream?: () => void;
 };
 
 function ranges(text: string) {
@@ -53,7 +52,9 @@ function dictionaryResponse(word: string, id: number) {
             gloss: garden ? "garden" : `fixture meaning for ${word}`,
           },
           {
-            id: `ds_${String(id + 100).padStart(16, "0")}`,
+            id: garden
+              ? contextSense
+              : `ds_${String(id + 100).padStart(16, "0")}`,
             gloss: garden ? "a garden plot" : `another sense for ${word}`,
           },
         ],
@@ -89,6 +90,13 @@ function dictionaryResponse(word: string, id: number) {
   };
 }
 
+function fixtureId(word: string) {
+  let hash = 2166136261;
+  for (const character of word.normalize("NFC").toLocaleLowerCase("de"))
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+  return hash || 1;
+}
+
 async function setup(
   page: Page,
   options: {
@@ -98,7 +106,6 @@ async function setup(
   },
 ) {
   const dictionaryCalls: string[] = [];
-  let nextId = 1;
   await page.route("**/api/help", async (route) => {
     const request = route.request();
     if (request.headers()["x-lesy-action"] === "allowance")
@@ -121,7 +128,9 @@ async function setup(
     const request = route.request();
     const body = request.postDataJSON() as { word: string };
     dictionaryCalls.push(body.word);
-    return route.fulfill({ json: dictionaryResponse(body.word, nextId++) });
+    return route.fulfill({
+      json: dictionaryResponse(body.word, fixtureId(body.word)),
+    });
   });
   await page.addInitScript(
     ({ permission, mode, contextualGarden }) => {
@@ -207,20 +216,16 @@ async function setup(
               : "Translation of the first sentence.",
           };
         };
-        const sentenceEvents = sentenceParts.map((range) => ({
-          type: "sentence",
-          ...range,
-          answer: answerFor(range),
-        }));
         const selectedIndex = sentenceParts.findIndex(
           (range) =>
             range.start === body.sentence.start &&
             range.end === body.sentence.end,
         );
-        const first = sentenceEvents[selectedIndex];
-        const rest = sentenceEvents.filter(
-          (_, index) => index !== selectedIndex,
-        );
+        const first = {
+          type: "sentence",
+          ...sentenceParts[selectedIndex],
+          answer: answerFor(sentenceParts[selectedIndex]),
+        };
         return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
@@ -233,7 +238,6 @@ async function setup(
                 );
                 controller.close();
               };
-              browser.__finishSentenceStream = finish;
               controller.enqueue(
                 encoder.encode(JSON.stringify(first) + "\n"),
               );
@@ -253,13 +257,8 @@ async function setup(
                   );
                   controller.close();
                 } else {
-                  controller.enqueue(
-                    encoder.encode(
-                      rest.map((event) => JSON.stringify(event) + "\n").join(""),
-                    ),
-                  );
+                  finish();
                 }
-                if (mode === "immediate") finish();
               };
               if (mode === "immediate")
                 browser.__releaseSentenceStream();
@@ -302,7 +301,7 @@ async function hold(page: Page, text: string) {
   await expect(page.getByRole("tab", { name: "Vocabulary" })).toBeVisible();
 }
 
-test("AI-35 · selected sentence streams before completion and complete cache serves the other sentence", async ({
+test("AI-35 · selected sentence streams before completion and another sentence needs its own lookup", async ({
   page,
 }) => {
   await setup(page, { stream: "paused" });
@@ -353,9 +352,6 @@ test("AI-35 · selected sentence streams before completion and complete cache se
   await page.evaluate(
     () => (window as SentenceWindow).__releaseSentenceStream?.(),
   );
-  await page.evaluate(
-    () => (window as SentenceWindow).__finishSentenceStream?.(),
-  );
   await expect(
     dialog.getByRole("tab", { name: "Hints" }),
   ).toBeVisible();
@@ -368,14 +364,32 @@ test("AI-35 · selected sentence streams before completion and complete cache se
   await expect(
     page.getByRole("dialog").getByText("Translation of the first sentence."),
   ).toBeVisible();
+  await expect.poll(() =>
+    page.evaluate(
+      () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
+    ),
+  ).toBe(2);
+  const secondRequest = await page.evaluate(
+    () => (window as SentenceWindow).__sentenceRequests?.[1],
+  );
+  expect(secondRequest?.body.sentence).toEqual(ranges(paragraph)[0]);
+  await page.evaluate(
+    () => (window as SentenceWindow).__releaseSentenceStream?.(),
+  );
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog").getByText("Translation of the first sentence."),
+  ).toBeVisible();
+  await page.getByLabel("Close", { exact: true }).tap();
+  await hold(page, "Er");
   expect(
     await page.evaluate(
       () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
     ),
-  ).toBe(1);
+  ).toBe(2);
 });
 
-test("AI-35 · reopening during a stream receives later sentence chunks without another request", async ({
+test("AI-35 · reopening the same sentence during a stream coalesces without another request", async ({
   page,
 }) => {
   await setup(page, { stream: "paused" });
@@ -386,7 +400,7 @@ test("AI-35 · reopening during a stream receives later sentence chunks without 
   await expect(page.getByRole("dialog").getByText("Hint for the first sentence.")).toBeVisible();
   await page.getByLabel("Close", { exact: true }).tap();
 
-  await hold(page, "Sie");
+  await hold(page, "Er");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("tab", { name: "Translation" }).tap();
   expect(
@@ -398,15 +412,9 @@ test("AI-35 · reopening during a stream receives later sentence chunks without 
     () => (window as SentenceWindow).__releaseSentenceStream?.(),
   );
   await expect(
-    dialog.getByText("Translation of the selected sentence."),
+    dialog.getByText("Translation of the first sentence."),
   ).toBeVisible();
-  await expect(dialog.getByText(/Preparing reading help/)).toBeVisible();
-  await page.evaluate(
-    () => (window as SentenceWindow).__finishSentenceStream?.(),
-  );
-  await expect(
-    dialog.getByText("Translation of the selected sentence."),
-  ).toBeVisible();
+  await expect(dialog.getByText(/Preparing reading help/)).toHaveCount(0);
   expect(
     await page.evaluate(
       () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
@@ -449,6 +457,7 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   await expect(
     dialog.locator(".dictionary-card").filter({ hasText: "der Garten" }),
   ).toHaveCount(1);
+  await expect(dialog.locator(".result strong")).toHaveCount(0);
   await expect(dialog.getByText("a garden plot", { exact: true })).toBeVisible();
   await dialog
     .locator(".dictionary-card")
@@ -496,6 +505,15 @@ test("DICT-9 · contextual sense updates the selected word card without rerender
     page,
     "Der Mann trug eine alte schwere braune Flasche plötzlich durch den dunklen Garten.",
   );
+  await hold(page, "Garten");
+  const sentenceDialog = page.getByRole("dialog");
+  await expect.poll(() =>
+    page.evaluate(
+      () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
+    ),
+  ).toBe(1);
+  await expect(sentenceDialog.getByRole("status")).toHaveCount(0);
+  await page.getByLabel("Close", { exact: true }).tap();
   await tapWord(page, "Garten");
   const dialog = page.getByRole("dialog");
   const gardenCard = dialog
@@ -510,6 +528,11 @@ test("DICT-9 · contextual sense updates the selected word card without rerender
   );
   await page.waitForTimeout(100);
   expect(errors).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
+    ),
+  ).toBe(1);
 });
 
 test("AI-35 · mid-stream failure is not cached and free dictionary vocabulary survives quota exhaustion", async ({
@@ -532,7 +555,7 @@ test("AI-35 · mid-stream failure is not cached and free dictionary vocabulary s
   );
   await expect(dialog.getByRole("alert")).not.toContainText(paragraph);
   const cacheKeys = await page.evaluate(() =>
-    Object.keys(sessionStorage).filter((key) => key.includes(".sentence-v1")),
+    Object.keys(sessionStorage).filter((key) => key.includes(".sentence-v2.")),
   );
   expect(cacheKeys).toEqual([]);
   await page.getByLabel("Close", { exact: true }).tap();

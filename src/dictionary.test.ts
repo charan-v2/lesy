@@ -11,7 +11,10 @@ import {
   paragraphCandidates,
   serveDictionary,
 } from "../server/dictionary.ts";
-import { lookupDictionary } from "./dictionary.ts";
+import {
+  lookupDictionary,
+  prefetchSentenceDictionary,
+} from "./dictionary.ts";
 
 const importer = path.resolve(process.cwd(), "server/dictionary/import_kaikki.py");
 
@@ -655,6 +658,27 @@ describe("DICT-6 · Browser lookup privacy, coalescing, and retries", () => {
         { found: false, entries: [] },
       );
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("omits standalone filler such as bis from free sentence prefetch", async () => {
+    const words: string[] = [];
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const { word } = JSON.parse(String(init?.body)) as { word: string };
+        words.push(word);
+        return new Response(JSON.stringify(response(word)));
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await prefetchSentenceDictionary("Er ging bis zum Garten.");
+      expect(words).not.toContain("bis");
+      expect(words).toContain("Garten");
+      await prefetchSentenceDictionary("Er ging bis zum Garten.", ["bis"]);
+      expect(words).toContain("bis");
     } finally {
       vi.unstubAllGlobals();
     }

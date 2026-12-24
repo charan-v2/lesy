@@ -76,24 +76,19 @@ describe("AI-35 · sentence-first help stream", () => {
     ).toEqual(["Hallo.", "Weiter."]);
   });
 
-  it("parses split NDJSON, keeps selected sentence first and validates global IDs", async () => {
+  it("parses one selected answer and validates its global paragraph IDs", async () => {
     const ranges = sentenceRanges(paragraph);
     const events = [
-      { type: "sentence", ...ranges[0], answer: answer(1, "trug") },
-      {
-        type: "sentence",
-        ...ranges[1],
-        answer: answer(6, "leer"),
-      },
+      { type: "sentence", ...ranges[1], answer: answer(6, "leer") },
       { type: "complete", allowance },
     ];
     const response = stream(events, [1, 2, 7, 3, 4, 9]);
-    const result = await parseSentenceStream(response, paragraph, ranges[0]);
+    const result = await parseSentenceStream(response, paragraph, ranges[1]);
 
     expect(result.sentences.map(({ start, end }) => [start, end])).toEqual(
-      ranges.map(({ start, end }) => [start, end]),
+      [[ranges[1].start, ranges[1].end]],
     );
-    expect(result.sentences[1].answer.terms[0].parts[0]).toEqual({
+    expect(result.sentences[0].answer.terms[0].parts[0]).toEqual({
       id: 6,
       form: "leer",
     });
@@ -106,11 +101,6 @@ describe("AI-35 · sentence-first help stream", () => {
       type: "sentence",
       ...ranges[1],
       answer: answer(6, "leer"),
-    };
-    const second = {
-      type: "sentence",
-      ...ranges[0],
-      answer: answer(1, "trug"),
     };
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const response = new Response(
@@ -138,11 +128,7 @@ describe("AI-35 · sentence-first help stream", () => {
     expect(settled).toBe(false);
     controller.enqueue(
       new TextEncoder().encode(
-        [
-          JSON.stringify(second),
-          JSON.stringify({ type: "complete", allowance }),
-          "",
-        ].join("\n"),
+        JSON.stringify({ type: "complete", allowance }) + "\n",
       ),
     );
     controller.close();
@@ -188,7 +174,6 @@ describe("AI-35 · sentence-first help stream", () => {
   it("notifies reopened sentence subscribers of chunks and terminal failure without retrying", async () => {
     const ranges = sentenceRanges(paragraph);
     const first = { ...ranges[0], answer: answer(1, "trug") };
-    const second = { ...ranges[1], answer: answer(6, "leer") };
     const key = "reopened-sentence-test";
     const failure = new Error("stream ended early");
     let publish!: (sentence: SentenceAnswer) => void;
@@ -214,11 +199,10 @@ describe("AI-35 · sentence-first help stream", () => {
       (sentence) => received.push(sentence),
       (reason) => failures.push(reason),
     );
-    publish(second);
     reject(failure);
     await expect(pending).rejects.toBe(failure);
 
-    expect(received).toEqual([first, second]);
+    expect(received).toEqual([first]);
     expect(failures).toEqual([failure]);
     expect(sentenceHelpFailed(key)).toBe(true);
     await expect(
@@ -233,12 +217,12 @@ describe("AI-35 · sentence-first help stream", () => {
     expect(sentenceHelpFailed(key)).toBe(false);
     await coalesceSentenceHelp(key, async () => {
       loads++;
-      return { sentences: [first, second], allowance };
+      return { sentences: [first], allowance };
     });
     expect(loads).toBe(2);
   });
 
-  it("rejects a second sentence before the requested sentence", async () => {
+  it("rejects generated content for another sentence", async () => {
     const ranges = sentenceRanges(paragraph);
     await expect(
       parseSentenceStream(
@@ -248,7 +232,7 @@ describe("AI-35 · sentence-first help stream", () => {
           { type: "complete", allowance },
         ]),
         paragraph,
-        ranges[0],
+        ranges[1],
       ),
     ).rejects.toThrow();
   });
@@ -258,11 +242,10 @@ describe("AI-35 · sentence-first help stream", () => {
     await expect(
       parseSentenceStream(
         stream([
-          { type: "sentence", ...ranges[0], answer: answer(1, "trug") },
           { type: "sentence", ...ranges[1], answer: answer(6, "leer") },
         ]),
         paragraph,
-        ranges[0],
+        ranges[1],
       ),
     ).rejects.toThrow();
   });
@@ -272,12 +255,11 @@ describe("AI-35 · sentence-first help stream", () => {
     await expect(
       parseSentenceStream(
         stream([
-          { type: "sentence", ...ranges[0], answer: answer(6, "leer") },
           { type: "sentence", ...ranges[1], answer: answer(1, "trug") },
           { type: "complete", allowance },
         ]),
         paragraph,
-        ranges[0],
+        ranges[1],
       ),
     ).rejects.toThrow();
   });

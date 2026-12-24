@@ -679,7 +679,7 @@ function Reader({
           <header>
             {isSample
               ? selection?.whole
-                ? "Paragraph · Sample"
+                ? "Sentence · Sample"
                 : "Word · Sample"
               : "Your selection"}
             <button

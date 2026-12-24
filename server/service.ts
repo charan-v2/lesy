@@ -348,7 +348,7 @@ export async function serve(
 
         const sentencePlan = wantsStream ? targetSentence(q) : null;
         const orderedRanges = sentencePlan
-          ? [sentencePlan.selected, ...sentencePlan.rest]
+          ? [sentencePlan.selected]
           : [];
         const focusWordId = q.selection ? target(q) : null;
 
