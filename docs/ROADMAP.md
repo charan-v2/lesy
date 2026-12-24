@@ -18,10 +18,9 @@ Build a Vite React TypeScript reader spike. Provide an original, small EPUB fixt
 
 The [Library and reading journeys](DESIGN.md#library-and-reading-journeys) cover local reading, persistence and the selection sheet. The [staging pilot](ARCHITECTURE.md#staging-prerequisites) adds optional email-code sign-in and budgeted help. Verify the full staging journey and actual language quality before any release decision. Keep local reading account-free.
 
-## Next targeted improvement · Sentence-only contextual help
+## Next targeted improvement · Bounded sentence batches and latency
 
-- [ ] Keep the whole paragraph as bounded context, but construct AI dictionary candidates and generate an answer for only the deliberately selected sentence.
-- [ ] Reuse one complete, validated sentence answer across Vocabulary, Hints, Translation, contextual word help, tabs and reopenings. Key in-flight and resolved work by book, consent/version, exact paragraph and sentence range. A different deliberate sentence lookup may use a separate daily lookup.
-- [ ] Emit one sentence event then terminal completion; deduct one lookup only on valid terminal success. Never cache incomplete or failed streams. Preserve free dictionary results on all AI failures.
-- [ ] Cover long paragraphs and a 12-sentence original-text fixture selecting sentence two: exactly one generated answer, one candidate group, full bounded paragraph context, and one settlement. Retain realistic metadata-heavy transport-size coverage.
-- [ ] Run typecheck, unit tests, build and the complete mocked Playwright suite. Live staging verification remains a separate authorized manual gate; do not run paid inference or change keys, database, caps, commit, push or deploy.
+- [x] Deterministically group at most two consecutive sentences under 34 combined word IDs/320 combined characters, leaving an oversized sentence alone, and preserve the original bounded paragraph context.
+- [x] Stream the selected answer first, reuse the same complete batch across both covered sentences, free dictionary vocabulary, tabs and reload, and debit one lookup only on validated completion.
+- [x] Compact the candidate prompt without weakening dictionary validation or the provider privacy/budget safeguards. Cover malformed, missing, reordered or duplicate events, consent withdrawal, delayed neighbor selection, and outside-batch explicit requests with synthetic regressions.
+- [ ] Verify live staging on fresh original text, measure time to first answer and terminal completion, and confirm the same lookup covers its neighbor. Do not claim improved latency without measurement; production promotion requires review.

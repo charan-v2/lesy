@@ -56,6 +56,7 @@ import {
   type SentenceBundle,
   type SentenceRange,
 } from "./sentenceHelp";
+import { planSentenceBatch } from "./sentenceBatch";
 
 type Hit = {
   passage: Passage;
@@ -132,8 +133,13 @@ async function cacheKey(
   book: string,
   passage: Passage,
   user: string,
-  sentence?: SentenceRange,
+  sentence?: SentenceRange | SentenceRange[],
 ) {
+  const ranges = sentence
+    ? Array.isArray(sentence)
+      ? sentence
+      : [sentence]
+    : [];
   const bytes = new TextEncoder().encode(
     JSON.stringify([
       user,
@@ -141,7 +147,7 @@ async function cacheKey(
       passage.spine,
       passage.paragraph,
       passage.text,
-      ...(sentence ? [sentence.start, sentence.end] : []),
+      ...ranges.flatMap(({ start, end }) => [start, end]),
     ]),
   );
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -170,7 +176,7 @@ function Help({
     user: string;
     answers: Answer[];
   }>();
-  const [streamed, setStreamed] = useState<SentenceAnswer[]>([]);
+  const [streamed, setStreamed] = useState<Answer[]>([]);
   const q: Query = {
     paragraph: passage.text,
     selection: whole ? null : { start, end },
@@ -388,16 +394,17 @@ export function SelectionHelp({
   const [tab, setTab] = useState("Vocabulary");
   const [preferredSenseIds, setPreferredSenseIds] = useState<string[]>([]);
   const contextualAnswer = useCallback(
-    (answer: Answer) => {
+    (answer: Answer | undefined) => {
       const index = target({
         paragraph: passage.text,
         selection: { start, end },
       });
-      const next = answer.terms.flatMap((term) =>
-        term.senseId && term.parts.some((part) => part.id === index)
-          ? [term.senseId]
-          : [],
-      );
+      const next =
+        answer?.terms.flatMap((term) =>
+          term.senseId && term.parts.some((part) => part.id === index)
+            ? [term.senseId]
+            : [],
+        ) ?? [];
       setPreferredSenseIds((current) =>
         current.length === next.length &&
         current.every((sense, position) => sense === next[position])
@@ -642,7 +649,7 @@ function SentenceAnalysis({
   selection: Hit;
   tab: string;
   automatic?: boolean;
-  onAnswer?: (answer: Answer) => void;
+  onAnswer?: (answer: Answer | undefined) => void;
 }) {
   const { passage, whole, start, end, sentence } = selection;
   const { session, quota, busy, error } = useAccount();
@@ -654,9 +661,13 @@ function SentenceAnalysis({
   const [cache, setCache] = useState<{
     key: string;
     user: string;
+    batchId: string;
     bundle?: SentenceBundle;
   }>();
-  const [streamed, setStreamed] = useState<SentenceAnswer[]>([]);
+  const [streamed, setStreamed] = useState<{
+    batchId: string;
+    sentences: SentenceAnswer[];
+  }>({ batchId: "", sentences: [] });
   const [dictionary, setDictionary] = useState<PrefetchedDictionary[]>([]);
   const [dictionaryLoading, setDictionaryLoading] = useState(true);
   const [dictionaryFailed, setDictionaryFailed] = useState(false);
@@ -674,6 +685,17 @@ function SentenceAnalysis({
     word = null;
   }
   const sentenceText = passage.text.slice(sentence.start, sentence.end);
+  const batch = planSentenceBatch(passage.text, sentence);
+  const displayBatchId = JSON.stringify([
+    bookId,
+    user,
+    passage.spine,
+    passage.paragraph,
+    passage.text,
+    batch?.sentences,
+  ]);
+  const displayBatchRef = useRef(displayBatchId);
+  displayBatchRef.current = displayBatchId;
   const explicitWords = Array.from(
     new Set([
       ...(selection.explicitWords ?? []),
@@ -682,14 +704,23 @@ function SentenceAnalysis({
   );
   const explicitKey = JSON.stringify(explicitWords);
   const publishSentence = useCallback((sentence: SentenceAnswer) => {
+    if (displayBatchRef.current !== displayBatchId) return;
     setStreamed((current) => {
-      const index = current.findIndex(
+      const currentSentences =
+        current.batchId === displayBatchId ? current.sentences : [];
+      const index = currentSentences.findIndex(
         (item) => item.start === sentence.start && item.end === sentence.end,
       );
-      if (index < 0) return [...current, sentence];
-      return current.map((item, i) => (i === index ? sentence : item));
+      if (index < 0)
+        return { batchId: displayBatchId, sentences: [...currentSentences, sentence] };
+      return {
+        batchId: displayBatchId,
+        sentences: currentSentences.map((item, i) =>
+          i === index ? sentence : item,
+        ),
+      };
     });
-  }, []);
+  }, [displayBatchId]);
   useEffect(() => {
     let active = true;
     setDictionary([]);
@@ -721,19 +752,20 @@ function SentenceAnalysis({
     let active = true;
     let unsubscribe = () => {};
     setCacheReady(false);
-    cacheKey(bookId, passage, user, sentence)
+    cacheKey(bookId, passage, user, batch?.sentences ?? sentence)
       .then((baseKey) => {
         if (!active) return;
-        const key = `${baseKey}.sentence-v3`;
+        const key = `${baseKey}.sentence-v4`;
         setCooldown(sentenceHelpCooling(key));
         unsubscribe = subscribeSentenceHelp(key, publishSentence, () => {
           if (!active) return;
+          setStreamed({ batchId: displayBatchId, sentences: [] });
           report(true);
           if (sentenceHelpCooling(key)) setCooldown(true);
         });
         const remembered = cachedSentenceHelp(key);
         if (remembered) {
-          setCache({ key, user, bundle: remembered });
+          setCache({ key, user, batchId: displayBatchId, bundle: remembered });
           setCacheReady(true);
           return;
         }
@@ -749,7 +781,7 @@ function SentenceAnalysis({
         } catch {
           sessionStorage.removeItem(key);
         }
-        setCache({ key, user, bundle });
+        setCache({ key, user, batchId: displayBatchId, bundle });
         setCacheReady(true);
       })
       .catch(() => {
@@ -769,6 +801,7 @@ function SentenceAnalysis({
     sentence.end,
     busy,
     oversize,
+    displayBatchId,
     publishSentence,
   ]);
 
@@ -783,10 +816,15 @@ function SentenceAnalysis({
 
   const guest = !!session && "guest" in session;
   const remembered = guest && permitted();
-  const completeAnswer = cache?.bundle?.sentences.find(
-    (item) => item.start === sentence.start && item.end === sentence.end,
-  )?.answer;
-  const streamedAnswer = streamed.find(
+  const completeAnswer =
+    cache?.batchId === displayBatchId
+      ? cache.bundle?.sentences.find(
+          (item) => item.start === sentence.start && item.end === sentence.end,
+        )?.answer
+      : undefined;
+  const currentStreamed =
+    streamed.batchId === displayBatchId ? streamed.sentences : [];
+  const streamedAnswer = currentStreamed.find(
     (item) => item.start === sentence.start && item.end === sentence.end,
   )?.answer;
   const wordForm =
@@ -804,11 +842,17 @@ function SentenceAnalysis({
     !!completeAnswer &&
     !termForWord(completeAnswer, word, wordForm);
   useEffect(() => {
-    if (answer) onAnswer?.(answer);
+    onAnswer?.(answer);
   }, [answer, onAnswer]);
 
   async function send(agree = false, retry = false) {
-    if (!session || !cache || completeAnswer) return;
+    if (
+      !session ||
+      !cache ||
+      cache.batchId !== displayBatchId ||
+      completeAnswer
+    )
+      return;
     if (sentenceHelpCooling(cache.key)) {
       setCooldown(true);
       report(true);
@@ -824,7 +868,7 @@ function SentenceAnalysis({
     if (retry) clearSentenceHelpFailure(cache.key);
     if (guest && agree) allowHelp(true);
     report(false);
-    setStreamed([]);
+    setStreamed({ batchId: displayBatchId, sentences: [] });
     try {
       const request = {
         ...query,
@@ -843,6 +887,7 @@ function SentenceAnalysis({
             passage.text,
             sentence,
             publish,
+            query.selection ? target(query) ?? undefined : undefined,
           );
         },
         publishSentence,
@@ -857,6 +902,7 @@ function SentenceAnalysis({
       dismissTip();
       setCache({ ...cache, bundle });
     } catch (reason) {
+      setStreamed({ batchId: displayBatchId, sentences: [] });
       const failure =
         reason instanceof Error ? reason : new Error("Sentence help failed");
       const meter =
@@ -1023,7 +1069,8 @@ function SentenceAnalysis({
                 Allow this and future AI help requests in this browser. When
                 you choose AI help in a sample or imported book, OpenRouter and
                 Parasail receive the current paragraph as context, the selected
-                sentence and any selected word.
+                sentence and any selected word. One lookup can cover this
+                sentence and a neighboring sentence in the same paragraph.
                 Ordinary dictionary lookup sends only the selected word to
                 Lesy’s dictionary; the passage stays here. Withdraw consent in
                 User.
@@ -1032,7 +1079,7 @@ function SentenceAnalysis({
           ) : (
             <div>
               {whole
-                ? "Send this paragraph as context for the selected sentence"
+                ? "Send this paragraph as context for the selected sentence and its neighbor when they fit one lookup"
                 : "Send this paragraph and the selected word"}{" "}
               to OpenRouter and Parasail for one lookup. The rest of the book
               stays on this device.
@@ -1040,7 +1087,9 @@ function SentenceAnalysis({
           )}
           <button
             className="primary"
-            disabled={!cacheReady || !cache}
+            disabled={
+              !cacheReady || !cache || cache.batchId !== displayBatchId
+            }
             onClick={() => void send(!remembered, true)}
           >
             {guest
@@ -1068,7 +1117,7 @@ function ContextualHelp({
   bookId: string;
   selection: Hit;
   tab: string;
-  onAnswer: (answer: Answer) => void;
+  onAnswer: (answer: Answer | undefined) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (

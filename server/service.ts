@@ -18,6 +18,7 @@ import {
   targetSentence,
   type StreamEvent,
 } from "../src/help.ts";
+import { planSentenceBatch } from "../src/sentenceBatch.ts";
 import {
   credit,
   eligible,
@@ -347,8 +348,20 @@ export async function serve(
         if (!q || !id) return fail(400);
 
         const sentencePlan = wantsStream ? targetSentence(q) : null;
+        const plannedBatch = sentencePlan
+          ? (planSentenceBatch(q.paragraph, sentencePlan.selected)?.sentences ??
+            [])
+          : [];
+        if (sentencePlan && plannedBatch.length === 0) return fail(400);
         const orderedRanges = sentencePlan
-          ? [sentencePlan.selected]
+          ? [
+              sentencePlan.selected,
+              ...plannedBatch.filter(
+                (range) =>
+                  range.start !== sentencePlan.selected.start ||
+                  range.end !== sentencePlan.selected.end,
+              ),
+            ]
           : [];
         const focusWordId = q.selection ? target(q) : null;
 
@@ -389,6 +402,7 @@ export async function serve(
 
         if (sentencePlan && dictRes.value.kind === "stream") {
           const orderedCandidates: SentenceCandidates[] = dictRes.value.items;
+          if (orderedCandidates.length !== orderedRanges.length) return fail(503);
           if (
             focusWordId !== null &&
             !orderedCandidates[0].candidates.some(

@@ -6,6 +6,7 @@ import {
   sentenceRanges,
   sentenceHelpFailed,
   subscribeSentenceHelp,
+  validateSentenceBundle,
   type SentenceBundle,
   type SentenceAnswer,
 } from "./sentenceHelp";
@@ -76,23 +77,92 @@ describe("AI-35 · sentence-first help stream", () => {
     ).toEqual(["Hallo.", "Weiter."]);
   });
 
-  it("parses one selected answer and validates its global paragraph IDs", async () => {
+  it("parses the selected answer first and its neighbor second", async () => {
     const ranges = sentenceRanges(paragraph);
     const events = [
       { type: "sentence", ...ranges[1], answer: answer(6, "leer") },
+      { type: "sentence", ...ranges[0], answer: answer(1, "trug") },
       { type: "complete", allowance },
     ];
     const response = stream(events, [1, 2, 7, 3, 4, 9]);
-    const result = await parseSentenceStream(response, paragraph, ranges[1]);
+    const visible: SentenceAnswer[] = [];
+    const result = await parseSentenceStream(
+      response,
+      paragraph,
+      ranges[1],
+      (sentence) => visible.push(sentence),
+      6,
+    );
 
     expect(result.sentences.map(({ start, end }) => [start, end])).toEqual(
-      [[ranges[1].start, ranges[1].end]],
+      [
+        [ranges[0].start, ranges[0].end],
+        [ranges[1].start, ranges[1].end],
+      ],
     );
-    expect(result.sentences[0].answer.terms[0].parts[0]).toEqual({
-      id: 6,
-      form: "leer",
-    });
+    expect(visible.map(({ start }) => start)).toEqual([
+      ranges[1].start,
+      ranges[0].start,
+    ]);
+    expect(result.sentences[0].answer.terms[0].parts[0]).toEqual({ id: 1, form: "trug" });
+    expect(result.sentences[1].answer.terms[0].parts[0]).toEqual({ id: 6, form: "leer" });
     expect(result.allowance).toEqual(allowance);
+  });
+
+  it("streams selected-first while returning a stable paragraph-ordered bundle", async () => {
+    const ranges = sentenceRanges(paragraph);
+    const result = await parseSentenceStream(
+      stream([
+        { type: "sentence", ...ranges[0], answer: answer(1, "trug") },
+        { type: "sentence", ...ranges[1], answer: answer(6, "leer") },
+        { type: "complete", allowance },
+      ]),
+      paragraph,
+      ranges[0],
+    );
+    expect(result.sentences.map(({ start }) => start)).toEqual([
+      ranges[0].start,
+      ranges[1].start,
+    ]);
+  });
+
+  it("validates the same canonical bundle from either covered sentence", () => {
+    const ranges = sentenceRanges(paragraph);
+    const canonical = {
+      sentences: [
+        { ...ranges[0], answer: answer(1, "trug") },
+        { ...ranges[1], answer: answer(6, "leer") },
+      ],
+      allowance,
+    };
+    expect(validateSentenceBundle(paragraph, ranges[0], canonical)).toEqual(
+      validateSentenceBundle(paragraph, ranges[1], canonical),
+    );
+    expect(() =>
+      validateSentenceBundle(paragraph, ranges[1], {
+        ...canonical,
+        sentences: [...canonical.sentences].reverse(),
+      }),
+    ).toThrow();
+  });
+
+  it("keeps an individually oversized selected sentence as a singleton", async () => {
+    const text = `${"Wort ".repeat(70).trim()}. Danach geht sie.`;
+    const ranges = sentenceRanges(text);
+    const result = await parseSentenceStream(
+      stream([
+        {
+          type: "sentence",
+          ...ranges[0],
+          answer: answer(0, "Wort"),
+        },
+        { type: "complete", allowance },
+      ]),
+      text,
+      ranges[0],
+    );
+    expect(result.sentences).toHaveLength(1);
+    expect(result.sentences[0]).toMatchObject(ranges[0]);
   });
 
   it("publishes a validated sentence before reading the terminal event", async () => {
@@ -128,7 +198,14 @@ describe("AI-35 · sentence-first help stream", () => {
     expect(settled).toBe(false);
     controller.enqueue(
       new TextEncoder().encode(
-        JSON.stringify({ type: "complete", allowance }) + "\n",
+        [
+          JSON.stringify({
+            type: "sentence",
+            ...ranges[0],
+            answer: answer(1, "trug"),
+          }),
+          JSON.stringify({ type: "complete", allowance }),
+        ].join("\n") + "\n",
       ),
     );
     controller.close();
@@ -222,13 +299,32 @@ describe("AI-35 · sentence-first help stream", () => {
     expect(loads).toBe(2);
   });
 
-  it("rejects generated content for another sentence", async () => {
+  it("rejects generated content outside the planned batch", async () => {
     const ranges = sentenceRanges(paragraph);
     await expect(
       parseSentenceStream(
         stream([
           { type: "sentence", ...ranges[1], answer: answer(6, "leer") },
+          {
+            type: "sentence",
+            ...ranges[2],
+            answer: answer(8, "lachte"),
+          },
+          { type: "complete", allowance },
+        ]),
+        paragraph,
+        ranges[1],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("rejects the expected batch sentences in the wrong order", async () => {
+    const ranges = sentenceRanges(paragraph);
+    await expect(
+      parseSentenceStream(
+        stream([
           { type: "sentence", ...ranges[0], answer: answer(1, "trug") },
+          { type: "sentence", ...ranges[1], answer: answer(6, "leer") },
           { type: "complete", allowance },
         ]),
         paragraph,

@@ -10,6 +10,7 @@ import {
   type Allowance,
   type Answer,
 } from "./help";
+import { planSentenceBatch } from "./sentenceBatch";
 
 export type SentenceRange = TextRange;
 export type SentenceAnswer = SentenceRange & { answer: Answer };
@@ -72,12 +73,13 @@ export function validateSentenceBundle(
     allowance: allowanceSchema,
   });
   const bundle = schema.parse(raw);
-  const ranges = sentenceRanges(paragraph);
-  if (paragraph.length > limit || !isRange(selected, ranges))
+  const batch = planSentenceBatch(paragraph, selected)?.sentences;
+  if (paragraph.length > limit || !batch)
     throw new SentenceHelpError();
-  if (bundle.sentences.length !== 1)
+  if (bundle.sentences.length !== batch.length)
     throw new SentenceHelpError();
-  const sentences = bundle.sentences.map((rawSentence) => {
+  const found = new Set<string>();
+  const sentences = bundle.sentences.map((rawSentence, index) => {
     const sentence = z
       .strictObject({
         start: z.int().nonnegative(),
@@ -85,17 +87,26 @@ export function validateSentenceBundle(
         answer: z.unknown(),
       })
       .parse(rawSentence);
-    if (sentence.start !== selected.start || sentence.end !== selected.end)
+    const expectedRange = batch[index];
+    const key = `${sentence.start}:${sentence.end}`;
+    if (
+      !expectedRange ||
+      sentence.start !== expectedRange.start ||
+      sentence.end !== expectedRange.end ||
+      found.has(key)
+    )
       throw new SentenceHelpError();
+    found.add(key);
     return {
       ...sentence,
       answer: validateSentence(
         { paragraph, selection: null },
-        selected,
+        { start: sentence.start, end: sentence.end },
         sentence.answer,
       ),
     };
   });
+  if (found.size !== batch.length) throw new SentenceHelpError();
   return {
     sentences,
     allowance: allowanceSchema.parse(bundle.allowance),
@@ -107,6 +118,7 @@ export async function parseSentenceStream(
   paragraph: string,
   selected: SentenceRange,
   onSentence?: (sentence: SentenceAnswer) => void,
+  focusId?: number,
 ): Promise<SentenceBundle> {
   if (
     !response.headers
@@ -117,9 +129,15 @@ export async function parseSentenceStream(
   )
     throw new SentenceHelpError();
 
+  const batch = planSentenceBatch(paragraph, selected)?.sentences;
+  if (paragraph.length > limit || !batch) throw new SentenceHelpError();
+  const expected = [
+    selected,
+    ...batch.filter(
+      (range) => range.start !== selected.start || range.end !== selected.end,
+    ),
+  ];
   const ranges = sentenceRanges(paragraph);
-  if (paragraph.length > limit || !isRange(selected, ranges))
-    throw new SentenceHelpError();
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const found = new Map<string, SentenceAnswer>();
@@ -141,8 +159,8 @@ export async function parseSentenceStream(
       );
     if (event.type === "complete") {
       if (
-        found.size !== 1 ||
-        !found.has(`${selected.start}:${selected.end}`) ||
+        found.size !== expected.length ||
+        expected.some((range) => !found.has(`${range.start}:${range.end}`)) ||
         !allowanceSchema.safeParse(event.allowance).success
       )
         throw new SentenceHelpError();
@@ -152,7 +170,12 @@ export async function parseSentenceStream(
     }
 
     const key = `${event.start}:${event.end}`;
-    if (event.start !== selected.start || event.end !== selected.end)
+    const expectedRange = expected[found.size];
+    if (
+      !expectedRange ||
+      event.start !== expectedRange.start ||
+      event.end !== expectedRange.end
+    )
       throw new SentenceHelpError();
     if (found.has(key)) throw new SentenceHelpError();
     const sentence = {
@@ -160,6 +183,14 @@ export async function parseSentenceStream(
       end: event.end,
       answer: event.answer,
     };
+    if (
+      found.size === 0 &&
+      focusId !== undefined &&
+      !sentence.answer.terms.some((term) =>
+        term.parts.some((part) => part.id === focusId),
+      )
+    )
+      throw new SentenceHelpError();
     found.set(key, sentence);
     onSentence?.(sentence);
   }
@@ -181,6 +212,8 @@ export async function parseSentenceStream(
     }
     buffer += decoder.decode();
     if (buffer.trim()) consumeLine(buffer);
+    if (!complete || !allowance)
+      throw new SentenceHelpError("Sentence help ended before completion.");
   } catch (error) {
     try {
       await reader.cancel();
@@ -193,14 +226,12 @@ export async function parseSentenceStream(
   }
   if (!complete || !allowance)
     throw new SentenceHelpError("Sentence help ended before completion.");
-  return validateSentenceBundle(
-    paragraph,
-    selected,
-    {
-      sentences: [found.get(`${selected.start}:${selected.end}`)!],
-      allowance,
-    },
-  );
+  return {
+    sentences: batch.map(
+      (range) => found.get(`${range.start}:${range.end}`)!,
+    ),
+    allowance,
+  };
 }
 
 type SentenceListener = (sentence: SentenceAnswer) => void;

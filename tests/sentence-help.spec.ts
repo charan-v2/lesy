@@ -319,7 +319,7 @@ async function setup(
                         },
                       ]
                     : [];
-          const second = text.includes("Sie war leer.");
+          const second = range.start !== sentenceParts[0]?.start;
           return {
             terms,
             hint: second ? "Hint for the selected sentence." : "Hint for the first sentence.",
@@ -336,16 +336,33 @@ async function setup(
             range.start === body.sentence.start &&
             range.end === body.sentence.end,
         );
-        const first = {
+        const selectedRange = sentenceParts[selectedIndex];
+        if (!selectedRange) throw new Error("Missing selected test sentence");
+        const batchStart = Math.floor(selectedIndex / 2) * 2;
+        const batch = sentenceParts.slice(batchStart, batchStart + 2);
+        const orderedRanges = [
+          selectedRange,
+          ...batch.filter(
+            (range) =>
+              range.start !== selectedRange.start ||
+              range.end !== selectedRange.end,
+          ),
+        ];
+        const sentenceEvents = orderedRanges.map((range) => ({
           type: "sentence",
-          ...sentenceParts[selectedIndex],
-          answer: answerFor(sentenceParts[selectedIndex]),
-        };
+          ...range,
+          answer: answerFor(range),
+        }));
         return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
               const encoder = new TextEncoder();
               const finish = () => {
+                for (const event of sentenceEvents.slice(1)) {
+                  controller.enqueue(
+                    encoder.encode(JSON.stringify(event) + "\n"),
+                  );
+                }
                 controller.enqueue(
                   encoder.encode(
                     JSON.stringify({ type: "complete", allowance }) + "\n",
@@ -354,7 +371,7 @@ async function setup(
                 controller.close();
               };
               controller.enqueue(
-                encoder.encode(JSON.stringify(first) + "\n"),
+                encoder.encode(JSON.stringify(sentenceEvents[0]) + "\n"),
               );
               browser.__releaseSentenceStream = () => {
                 if (mode === "error" || mode === "busy") {
@@ -422,7 +439,7 @@ async function hold(page: Page, text: string) {
   await expect(page.getByRole("tab", { name: "Vocabulary" })).toBeVisible();
 }
 
-test("AI-35 · selected sentence streams before completion and another sentence needs its own lookup", async ({
+test("AI-35–37 · selected sentence streams first and its neighbor reuses the completed batch", async ({
   page,
 }) => {
   await setup(page, { stream: "paused" });
@@ -485,29 +502,18 @@ test("AI-35 · selected sentence streams before completion and another sentence 
   await expect(
     page.getByRole("dialog").getByText("Translation of the first sentence."),
   ).toBeVisible();
-  await expect.poll(() =>
-    page.evaluate(
-      () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
-    ),
-  ).toBe(2);
-  const secondRequest = await page.evaluate(
-    () => (window as SentenceWindow).__sentenceRequests?.[1],
-  );
-  expect(secondRequest?.body.sentence).toEqual(ranges(paragraph)[0]);
-  await page.evaluate(
-    () => (window as SentenceWindow).__releaseSentenceStream?.(),
-  );
-  await expect(dialog.getByRole("status")).toHaveCount(0);
-  await expect(
-    page.getByRole("dialog").getByText("Translation of the first sentence."),
-  ).toBeVisible();
-  await page.getByLabel("Close", { exact: true }).tap();
-  await hold(page, "Er");
   expect(
     await page.evaluate(
       () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
     ),
-  ).toBe(2);
+  ).toBe(1);
+  await page.getByLabel("Close", { exact: true }).tap();
+  await hold(page, "Sie");
+  expect(
+    await page.evaluate(
+      () => (window as SentenceWindow).__sentenceRequests?.length ?? 0,
+    ),
+  ).toBe(1);
 });
 
 test("AI-35 · reopening the same sentence during a stream coalesces without another request", async ({
@@ -543,18 +549,57 @@ test("AI-35 · reopening the same sentence during a stream coalesces without ano
   ).toBe(1);
 });
 
-test("AI-34 · switching sentences while a lookup is pending does not queue another call", async ({ page }) => {
+test("AI-37 · switching to the pending neighbor reuses one stream, then both reload from the same cache", async ({ page }) => {
   await setup(page, { stream: "paused" });
   await page.goto("/");
   await openImported(page, paragraph);
   await hold(page, "Er");
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "Hints" }).tap();
+  await expect(dialog.getByText("Hint for the first sentence.")).toBeVisible();
+  await page.getByLabel("Close", { exact: true }).tap();
+  await hold(page, "Sie");
+  await dialog.getByRole("tab", { name: "Translation" }).tap();
+  await expect(dialog.getByText("Preparing reading help…")).toBeVisible();
+  await expect(dialog.getByText("Translation of the first sentence.")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as SentenceWindow).__sentenceRequests?.length ?? 0)).toBe(1);
+  await page.evaluate(() => (window as SentenceWindow).__releaseSentenceStream?.());
+  await expect(dialog.getByText("Translation of the selected sentence.")).toBeVisible();
+  await expect(dialog.getByText("Preparing reading help…")).toHaveCount(0);
+  await expect(dialog).toContainText("29 of 30");
+  expect(await page.evaluate(() => (window as SentenceWindow).__sentenceRequests?.length ?? 0)).toBe(1);
+  const cacheCount = await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.endsWith(".sentence-v4")).length);
+  expect(cacheCount).toBe(1);
+  await page.reload();
+  await page.getByText("Private title", { exact: true }).tap();
+  await hold(page, "Er");
+  await dialog.getByRole("tab", { name: "Translation" }).tap();
+  await expect(dialog.getByText("Translation of the first sentence.")).toBeVisible();
+  expect(await page.evaluate(() => (window as SentenceWindow).__sentenceRequests?.length ?? 0)).toBe(0);
+  await page.getByLabel("Close", { exact: true }).tap();
+  await hold(page, "Sie");
+  await dialog.getByRole("tab", { name: "Translation" }).tap();
+  await expect(dialog.getByText("Translation of the selected sentence.")).toBeVisible();
+  expect(await page.evaluate(() => (window as SentenceWindow).__sentenceRequests?.length ?? 0)).toBe(0);
+});
+
+test("AI-34 · switching to an outside batch while a lookup is pending requires an explicit lookup", async ({ page }) => {
+  await setup(page, { stream: "paused" });
+  await page.goto("/");
+  const outsideBatchParagraph = `${paragraph} Dann ging sie fort.`;
+  await openImported(page, outsideBatchParagraph);
+  await hold(page, "Er");
+  const dialog = page.getByRole("dialog");
   const requests = () => page.evaluate(() => (window as SentenceWindow).__sentenceRequests ?? []);
   await expect.poll(async () => (await requests()).length).toBe(1);
   await page.getByLabel("Close", { exact: true }).tap();
-  await hold(page, "leer");
+  await hold(page, "Dann");
   await expect(dialog.getByText("Preparing reading help…")).toBeVisible();
-  await expect(dialog.locator(".excerpt")).toHaveText("Sie war leer.");
+  await expect(dialog.locator(".excerpt")).toHaveText("Dann ging sie fort.");
+  await dialog.getByRole("tab", { name: "Translation" }).tap();
+  await expect(
+    dialog.getByText("Translation of the first sentence."),
+  ).toHaveCount(0);
   await page.evaluate(() => (window as SentenceWindow).__releaseSentenceStream?.());
   await expect(dialog.getByRole("button", { name: "Get help", exact: true })).toBeVisible();
   expect(await requests()).toHaveLength(1);
@@ -563,7 +608,9 @@ test("AI-34 · switching sentences while a lookup is pending does not queue anot
   expect(await requests()).toHaveLength(1);
   await dialog.getByRole("button", { name: "Get help", exact: true }).tap();
   await expect.poll(async () => (await requests()).length).toBe(2);
-  expect((await requests())[1].body.sentence).toEqual(ranges(paragraph)[1]);
+  expect((await requests())[1].body.sentence).toEqual(
+    ranges(outsideBatchParagraph)[2],
+  );
   await page.evaluate(() => (window as SentenceWindow).__releaseSentenceStream?.());
   await expect(dialog.getByText("Hint for the selected sentence.")).toBeVisible();
 });
@@ -870,7 +917,7 @@ test("AI-35 · mid-stream failure is not cached and free dictionary vocabulary s
   );
   await expect(dialog.getByRole("alert")).not.toContainText(paragraph);
   const cacheKeys = await page.evaluate(() =>
-    Object.keys(sessionStorage).filter((key) => key.includes(".sentence-v3.")),
+    Object.keys(sessionStorage).filter((key) => key.endsWith(".sentence-v4")),
   );
   expect(cacheKeys).toEqual([]);
   await page.getByLabel("Close", { exact: true }).tap();
@@ -878,6 +925,9 @@ test("AI-35 · mid-stream failure is not cached and free dictionary vocabulary s
   await expect(dialog.getByRole("alert")).toContainText(
     "Couldn’t get a complete explanation",
   );
+  await expect(
+    dialog.getByText("Translation of the selected sentence."),
+  ).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Retry lookup" })).toBeVisible();
   expect(
     await page.evaluate(

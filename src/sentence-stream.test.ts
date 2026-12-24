@@ -303,7 +303,7 @@ function makeHarness(
 
   const defaultPayload = JSON.stringify({
     selected: s1Wire,
-    rest: [],
+    rest: [s0Wire],
   });
 
   const transport: typeof fetch = async (url, init) => {
@@ -522,7 +522,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
             makeChunkedSseEvents(
               JSON.stringify({
                 selected: s1WordWire,
-                rest: [],
+                rest: [s0Wire],
               }),
               {
                 chunkSize: 5,
@@ -555,10 +555,14 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
 
     const events = await readNdjson(wordRes);
     const elapsedMs = performance.now() - t0;
-    expect(events).toHaveLength(2);
-    expect(events.map((e) => e.type)).toEqual(["sentence", "complete"]);
+    expect(events).toHaveLength(3);
+    expect(events.map((e) => e.type)).toEqual([
+      "sentence",
+      "sentence",
+      "complete",
+    ]);
 
-    const [first, complete] = events;
+    const [first, neighbor, complete] = events;
     expect(first).toMatchObject({
       type: "sentence",
       start: s1.start,
@@ -587,6 +591,11 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     });
     if (first.type !== "sentence") throw new Error("Expected sentence event");
     expect(first.answer.terms.length).toBeLessThanOrEqual(3);
+    expect(neighbor).toMatchObject({
+      type: "sentence",
+      start: s0.start,
+      end: s0.end,
+    });
     expect(complete).toMatchObject({
       type: "complete",
       allowance: { remaining: 29, code: "ok" },
@@ -616,7 +625,9 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     expect(body.reasoning).toBeUndefined();
     expect(body.thinking).toBeUndefined();
     expect(body.tools).toBeUndefined();
-    expect(body.messages[0].content).toContain("Analyze ONLY selectedSentence");
+    expect(body.messages[0].content).toContain(
+      "Analyze only the supplied selectedSentence",
+    );
     expect(body.messages[0].content).toContain("First give an actionable attention cue");
     expect(body.messages[0].content).toContain("one to three");
     expect(body.messages[0].content).toContain("concise English example");
@@ -630,15 +641,140 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     });
     expect(
       body.response_format.json_schema.schema.properties.rest.maxItems,
-    ).toBe(0);
+    ).toBe(1);
     expect(hWord.getProviderBody()).not.toContain(actor);
     expect(hWord.calls.filter((c) => c.event === "success")).toHaveLength(1);
     expect(hWord.calls.filter((c) => c.event === "failed")).toHaveLength(0);
     expect(elapsedMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("streams a stable two-sentence batch selected-first in either request order", async () => {
+    for (const selected of [s0, s1]) {
+      const neighbor = selected === s0 ? s1 : s0;
+      const selectedWire = selected === s0 ? s0Wire : s1Wire;
+      const neighborWire = neighbor === s0 ? s0Wire : s1Wire;
+      const h = makeHarness({
+        sseResponse: () =>
+          new Response(
+            makeFragmentedStream(
+              makeChunkedSseEvents(
+                JSON.stringify({ selected: selectedWire, rest: [neighborWire] }),
+              ),
+            ),
+            {
+              status: 200,
+              headers: { "Content-Type": "text/event-stream" },
+            },
+          ),
+      });
+
+      const res = await serve(
+        makeNdjsonRequest({ paragraph, selection: null, sentence: selected }),
+        baseEnv,
+        h.transport,
+        h.run,
+      );
+      expect(res.status).toBe(200);
+      const events = await readNdjson(res);
+      expect(events.map((event) => event.type)).toEqual([
+        "sentence",
+        "sentence",
+        "complete",
+      ]);
+      expect(events.slice(0, 2).map((event) =>
+        event.type === "sentence" ? [event.start, event.end] : null,
+      )).toEqual([
+        [selected.start, selected.end],
+        [neighbor.start, neighbor.end],
+      ]);
+
+      const input = JSON.parse(
+        JSON.parse(h.getProviderBody()).messages[1].content,
+      );
+      expect(input.paragraph).toBe(paragraph);
+      expect(input.selectedSentence).toMatchObject({
+        start: selected.start,
+        end: selected.end,
+        text: paragraph.slice(selected.start, selected.end),
+      });
+      expect(input.restSentence).toMatchObject({
+        start: neighbor.start,
+        end: neighbor.end,
+        text: paragraph.slice(neighbor.start, neighbor.end),
+      });
+      expect(input.restSentences).toBeUndefined();
+      expect(input.selectedSentence.candidates[0].wordId).toBeUndefined();
+      if (selected === s0) {
+        const compactWord = input.selectedSentence.candidates.find(
+          (candidate: { w: number }) => candidate.w === 1,
+        );
+        expect(compactWord).toMatchObject({ w: 1, f: "Flasche" });
+        const compactEntry = compactWord.e.find(
+          (entry: { i: string }) => entry.i === "de_18ed88267bb93697",
+        );
+        expect(compactEntry).toBeDefined();
+        expect(compactEntry.s).toContainEqual({
+          i: "ds_c4385a823efd5cd3",
+          g: expect.any(String),
+        });
+      }
+      expect(h.calls.filter((call) => call.event === "success")).toHaveLength(1);
+      expect(h.calls.filter((call) => call.event === "failed")).toHaveLength(0);
+    }
+  });
+
+  it("keeps an individually oversized sentence a one-answer server batch", async () => {
+    const longSentence = `${"Wort ".repeat(35).trim()}.`;
+    const [range] = sentences(longSentence);
+    const answer = {
+      start: range.start,
+      end: range.end,
+      hint: "Notice how the repeated word fills the sentence.",
+      strongerHint: "The sentence uses the same noun many times.",
+      translation: "A sentence with many repeated words.",
+      terms: [],
+    };
+    const h = makeHarness({
+      sseResponse: () =>
+        new Response(
+          makeFragmentedStream(
+            makeChunkedSseEvents(JSON.stringify({ selected: answer, rest: [] })),
+          ),
+          {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        ),
+    });
+    const res = await serve(
+      makeNdjsonRequest({
+        paragraph: longSentence,
+        selection: null,
+        sentence: range,
+      }),
+      baseEnv,
+      h.transport,
+      h.run,
+    );
+    expect(res.status).toBe(200);
+    const events = await readNdjson(res);
+    expect(events.map((event) => event.type)).toEqual([
+      "sentence",
+      "complete",
+    ]);
+    const input = JSON.parse(
+      JSON.parse(h.getProviderBody()).messages[1].content,
+    );
+    expect(input.restSentence).toBeUndefined();
+    expect(input.selectedSentence).toMatchObject({
+      start: range.start,
+      end: range.end,
+    });
+    expect(h.calls.filter((call) => call.event === "success")).toHaveLength(1);
+  });
+
   it("accepts valid structured output across realistic metadata-heavy SSE frames over 256 KiB", async () => {
-    const payload = JSON.stringify({ selected: s1Wire, rest: [] });
+    const payload = JSON.stringify({ selected: s1Wire, rest: [s0Wire] });
     const events = makeMetadataHeavySseEvents(payload);
     // Transport-only overhead must not force artificial pedagogical content.
     const metadataFrame = sseFrame({
@@ -670,7 +806,11 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
 
     expect(res.status).toBe(200);
     const output = await readNdjson(res);
-    expect(output.map((event) => event.type)).toEqual(["sentence", "complete"]);
+    expect(output.map((event) => event.type)).toEqual([
+      "sentence",
+      "sentence",
+      "complete",
+    ]);
     expect(output.at(-1)).toMatchObject({
       type: "complete",
       allowance: { remaining: 29 },
@@ -687,7 +827,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     });
     const encoder = new TextEncoder();
     const prefix = `{"selected":${JSON.stringify(s1Wire)}`;
-    const suffix = `,"rest":[]}`;
+    const suffix = `,"rest":[${JSON.stringify(s0Wire)}]}`;
 
     const h = makeHarness({
       creditDelayMs: 60,
@@ -774,7 +914,15 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       .trimEnd()
       .split("\n")
       .map((line) => streamEvent.parse(JSON.parse(line)));
-    expect(remainingEvents.map((e) => e.type)).toEqual(["complete"]);
+    expect(remainingEvents.map((e) => e.type)).toEqual([
+      "sentence",
+      "complete",
+    ]);
+    expect(remainingEvents[0]).toMatchObject({
+      type: "sentence",
+      start: s0.start,
+      end: s0.end,
+    });
 
     console.info(
       "AI-36 synthetic timing",
@@ -830,7 +978,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
         new Response(
           makeFragmentedStream(
             makeChunkedSseEvents(
-              JSON.stringify({ selected: badWordS1, rest: [] }),
+              JSON.stringify({ selected: badWordS1, rest: [s0Wire] }),
             ),
           ),
           {
@@ -890,7 +1038,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
   });
 
   it("fails safely without claiming success on missing usage, truncation, ordering, duplicate, wrong model/provider, cost overrun, and mid-stream errors", async () => {
-    const valid = JSON.stringify({ selected: s1Wire, rest: [] });
+    const valid = JSON.stringify({ selected: s1Wire, rest: [s0Wire] });
     const oversizedTransport = Array(7000)
       .fill(": " + "x".repeat(300) + "\n\n")
       .join("");
@@ -932,7 +1080,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       {
         name: "wrong rest sentence order",
         events: makeChunkedSseEvents(
-          JSON.stringify({ selected: s1Wire, rest: [s2Wire, s0Wire] }),
+          JSON.stringify({ selected: s1Wire, rest: [s2Wire] }),
         ),
       },
       {
@@ -944,7 +1092,27 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       {
         name: "missing sentence",
         events: makeChunkedSseEvents(
-          JSON.stringify({ selected: s1Wire, rest: [s0Wire] }),
+          JSON.stringify({ selected: s1Wire, rest: [] }),
+        ),
+      },
+      {
+        name: "rest answer improperly contains selected-word focus",
+        events: makeChunkedSseEvents(
+          JSON.stringify({
+            selected: s1Wire,
+            rest: [
+              {
+                ...s0Wire,
+                focus: {
+                  entryId: "de_18ed88267bb93697",
+                  senseId: "ds_c4385a823efd5cd3",
+                  german: "a glass container",
+                  source: "Flasche",
+                  partner: "",
+                },
+              },
+            ],
+          }),
         ),
       },
       {
@@ -1177,7 +1345,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     });
     const encoder = new TextEncoder();
     const prefix = `{"selected":${JSON.stringify(s1Wire)}`;
-    const suffix = `,"rest":[]}`;
+    const suffix = `,"rest":[${JSON.stringify(s0Wire)}]}`;
 
     const h = makeHarness({
       sseResponse: () =>
@@ -1275,7 +1443,11 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
         req.on("error", reject);
         req.end(JSON.stringify({ paragraph, selection: null, sentence: s1 }));
       });
-      expect(received.map((e) => e.type)).toEqual(["sentence", "complete"]);
+      expect(received.map((e) => e.type)).toEqual([
+        "sentence",
+        "sentence",
+        "complete",
+      ]);
       expect(h.calls.filter((c) => c.event === "success")).toHaveLength(1);
     } finally {
       releaseRest();
@@ -1285,7 +1457,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
 
   it("never emits provisional help when model or provider identity is missing or wrong, and flushes immediately once verified", async () => {
     const encoder = new TextEncoder();
-    const valid = JSON.stringify({ selected: s1Wire, rest: [] });
+    const valid = JSON.stringify({ selected: s1Wire, rest: [s0Wire] });
 
     // 1. Missing model or missing provider emits ZERO sentence events before failing.
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1372,7 +1544,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       releaseRest = r;
     });
     const prefix = `{"selected":${JSON.stringify(s1Wire)}`;
-    const suffix = `,"rest":[]}`;
+    const suffix = `,"rest":[${JSON.stringify(s0Wire)}]}`;
     let eofSent = false;
 
     const hDelayed = makeHarness({
@@ -1485,11 +1657,11 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       .trimEnd()
       .split("\n")
       .map((line) => streamEvent.parse(JSON.parse(line)));
-    expect(restEvents.map((e) => e.type)).toEqual(["complete"]);
+    expect(restEvents.map((e) => e.type)).toEqual(["sentence", "complete"]);
     expect(eofSent).toBe(true);
   });
 
-  it("analyzes only sentence two of a 12-sentence paragraph and settles once", async () => {
+  it("batches sentence two of a 12-sentence paragraph and settles once", async () => {
     const twelveSentences = [
       "Der Morgen war kühl und klar.",
       "Lina öffnete das alte Fenster.",
@@ -1513,9 +1685,9 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     const cands = await sentenceParagraphCandidates(
       dictionaryStore(process.env),
       { paragraph: longParagraph, selection: null },
-      [chosen],
+      [chosen, ranges[0]],
     );
-    expect(cands).toHaveLength(1);
+    expect(cands).toHaveLength(2);
     expect(cands[0].candidates.length).toBeGreaterThan(0);
     expect(cands[0].wordIds.length).toBeGreaterThan(0);
     expect(new TextEncoder().encode(JSON.stringify(cands[0].candidates)).byteLength).toBeLessThanOrEqual(32 * 1024);
@@ -1529,6 +1701,15 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
           );
         },
       ),
+    ).toBe(true);
+    expect(
+      cands[1].wordIds.every((id) => {
+        const word = tokens({ paragraph: longParagraph })[id];
+        return (
+          word.index >= ranges[0].start &&
+          word.index + word.segment.length <= ranges[0].end
+        );
+      }),
     ).toBe(true);
 
     const selectedWire = {
@@ -1567,7 +1748,15 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
                 ),
               );
               await completionGate;
-              const suffix = `,"rest":[]}`;
+              const neighborWire = {
+                start: ranges[0].start,
+                end: ranges[0].end,
+                hint: "Notice the time and place in the first sentence.",
+                strongerHint: "The cool, clear morning describes the setting.",
+                translation: "The morning was cool and clear.",
+                terms: [],
+              };
+              const suffix = `,"rest":[${JSON.stringify(neighborWire)}]}`;
               controller.enqueue(
                 encoder.encode(
                   sseFrame({
@@ -1633,8 +1822,41 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       end: chosen.end,
       text: longParagraph.slice(chosen.start, chosen.end),
     });
-    expect(providerInput.restSentences).toBeUndefined();
-    expect(providerInput.selectedSentence.candidates).toEqual(cands[0].candidates);
+    expect(providerInput.restSentence).toMatchObject({
+      start: ranges[0].start,
+      end: ranges[0].end,
+      text: twelveSentences[0],
+    });
+    expect(JSON.stringify(providerInput.selectedSentence.candidates).length).toBeLessThan(JSON.stringify(cands[0].candidates).length);
+    for (const [wireIndex, candidate] of cands.entries()) {
+      const inputSentence =
+        wireIndex === 0
+          ? providerInput.selectedSentence
+          : providerInput.restSentence;
+      expect(inputSentence.candidates).toHaveLength(
+        candidate.candidates.length,
+      );
+      for (const original of candidate.candidates) {
+        const compact = inputSentence.candidates.find(
+          (item: { w: number }) => item.w === original.wordId,
+        );
+        expect(compact).toMatchObject({
+          w: original.wordId,
+          f: original.surface,
+          e: original.entries.map((entry) => ({
+            i: entry.id,
+            l: entry.lemma,
+            p: entry.pos,
+            ...(entry.gender ? { g: entry.gender } : {}),
+            ...(entry.plural ? { pl: entry.plural } : {}),
+            s: entry.senses.map((sense) => ({
+              i: sense.id,
+              g: sense.gloss,
+            })),
+          })),
+        });
+      }
+    }
 
     releaseCompletion();
     const chunks: string[] = [];
@@ -1648,8 +1870,13 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       .trimEnd()
       .split("\n")
       .map((line) => streamEvent.parse(JSON.parse(line)));
-    expect(restEvents).toHaveLength(1);
+    expect(restEvents).toHaveLength(2);
     expect(restEvents[0]).toMatchObject({
+      type: "sentence",
+      start: ranges[0].start,
+      end: ranges[0].end,
+    });
+    expect(restEvents[1]).toMatchObject({
       type: "complete",
       allowance: { remaining: 29 },
     });

@@ -212,8 +212,8 @@ function Privacy() {
         </p>
         <p>
           For new help, OpenRouter and Parasail receive the current paragraph
-          and any selected word from a sample or imported book. The rest stays
-          here.
+          and any selected word from a sample or imported book. One lookup may
+          analyze two nearby sentences in that paragraph. The rest stays here.
         </p>
       </details>
       {failed && (

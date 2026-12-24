@@ -1,5 +1,6 @@
 import { importBook } from "./helpFixture";
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { planSentenceBatch } from "../src/sentenceBatch";
 const uid = "a905ef72-c483-4942-92e0-ae40c2f91001";
 const term = (id: number, form: string) => ({
   lemma: form,
@@ -185,10 +186,9 @@ async function setup(
     if (streaming) {
       const ranges = sentenceRanges(q.paragraph);
       expect(ranges).toContainEqual(q.sentence);
-      let answer;
-      if (q.paragraph === "Er trug die Flasche. Sie war leer.") {
-        answer =
-          q.sentence.start === 0
+      const answerFor = (range: { start: number; end: number }) => {
+        if (q.paragraph === "Er trug die Flasche. Sie war leer.") {
+          return range.start === 0
             ? carry
             : {
                 ...carry,
@@ -197,16 +197,28 @@ async function setup(
                 strongerHint: "The sentence describes the bottle.",
                 translation: "It was empty.",
               };
-      } else {
-        answer = q.selection?.start === 0
+        }
+        return q.selection?.start === 0
           ? { ...train, terms: [term(0, "Er")] }
           : empty
             ? { ...train, terms: [] }
             : train;
-      }
-      const events: unknown[] = [
-        { type: "sentence", ...q.sentence, answer },
+      };
+      const planned = planSentenceBatch(q.paragraph, q.sentence)?.sentences ?? [
+        q.sentence,
       ];
+      const ordered = [
+        q.sentence,
+        ...planned.filter(
+          (range) =>
+            range.start !== q.sentence.start || range.end !== q.sentence.end,
+        ),
+      ];
+      const events: unknown[] = ordered.map((range) => ({
+        type: "sentence",
+        ...range,
+        answer: answerFor(range),
+      }));
       events.push({ type: "complete", allowance: allowance() });
       return route.fulfill({
         headers: { "content-type": "application/x-ndjson; charset=utf-8" },
@@ -673,25 +685,14 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
           "wartete",
         );
       sent++;
-      if (q.sentence.start === ranges[0].start) {
-        answer = {
-          terms: [waiting],
-          hint,
-          strongerHint,
-          translation: "Lina waited until the rain had stopped.",
-        };
-      } else {
-        answer = {
-          terms: cards,
-          hint: "Watch the verb particle after “Zug.”",
-          strongerHint: "“Einsteigen” means to board.",
-          translation:
-            "Then she got on the train and kept her fingers crossed for him.",
-        };
-      }
-      const events: unknown[] = [
-        { type: "sentence", ...q.sentence, answer },
-      ];
+      const answerFor = (range: { start: number; end: number }) =>
+        range.start === ranges[0].start
+          ? { terms: [waiting], hint, strongerHint, translation: firstTranslation }
+          : { terms: cards, hint: "Watch the verb particle after “Zug.”", strongerHint: "“Einsteigen” means to board.", translation: "Then she got on the train and kept her fingers crossed for him." };
+      answer = answerFor(q.sentence);
+      const batch = planSentenceBatch(passage, q.sentence)!.sentences;
+      const ordered = [q.sentence, ...batch.filter(range => range.start !== q.sentence.start)];
+      const events: unknown[] = ordered.map(range => ({ type: "sentence", ...range, answer: answerFor(range) }));
       events.push({
         type: "complete",
         allowance: {
@@ -769,19 +770,19 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
     "einsteigen",
     "die Daumen drücken",
   ]);
-  expect(sent).toBe(2);
+  expect(sent).toBe(1);
   await close(page);
   await page.reload();
   await page.getByText("Private title").tap();
   await word(page, "wartete");
   await expect(d).toContainText("to wait");
-  expect(sent).toBe(2);
+  expect(sent).toBe(1);
   await close(page);
   await word(page, "der");
   await expect(d).toContainText("This word isn’t in the saved explanation.");
   await expect(d.getByLabel("German dictionary").first()).toBeVisible();
-  await expect(d).toContainText("28 of 30");
-  expect(sent).toBe(2);
+  await expect(d).toContainText("29 of 30");
+  expect(sent).toBe(1);
   await close(page);
   await page.getByLabel("Lesy library").tap();
   await page.getByLabel("User", { exact: true }).tap();
@@ -811,7 +812,7 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
   await bank.tap();
   await d.getByRole("button", { name: "Optional contextual AI" }).tap();
   await expect(d.getByText("Allow and get help")).toBeVisible();
-  expect(sent).toBe(2);
+  expect(sent).toBe(1);
 });
 test("AI-28 · remembered guest failure never resends on tab changes", async ({
   page,
