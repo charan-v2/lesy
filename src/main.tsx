@@ -242,6 +242,7 @@ function Reader({
   const [page, setPage] = useState(0),
     [count, setCount] = useState(1),
     [selection, select] = useState<Hit>();
+  const [sheetExpanded, setSheetExpanded] = useState(false);
   const tappedWords = useRef(new Map<string, Set<string>>());
   const previous = useRef<{ target: EventTarget; time: number } | null>(null);
   const active = useRef<{
@@ -253,7 +254,8 @@ function Reader({
     held: boolean;
     link: HTMLAnchorElement | null;
   } | null>(null);
-  const drag = useRef(0);
+  const drag = useRef<number | null>(null);
+  const suppressHandleClick = useRef(false);
   function withExplicitWords(hit: Hit, includeWord = false): Hit {
     const key = JSON.stringify([
       item.id,
@@ -355,6 +357,7 @@ function Reader({
       : block.querySelector('[data-start="' + selection.start + '"]');
     chosen?.classList.add("selected");
     dialog.current!.showModal();
+    dialog.current!.querySelector<HTMLButtonElement>(".close")?.focus({ preventScroll: true });
     return () => chosen?.classList.remove("selected");
   }, [selection]);
   function down(e: PointerEvent) {
@@ -654,10 +657,17 @@ function Reader({
       )}
       <dialog
         aria-label="Reading companion"
-        className={selection?.whole ? "paragraph-sheet" : ""}
+        className={[
+          selection?.whole ? "paragraph-sheet" : "",
+          sheetExpanded ? "sheet-expanded" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         ref={dialog}
         onClose={() => {
           if (dialog.current?.open) return;
+          setSheetExpanded(false);
+          drag.current = null;
           select(undefined);
           flow.current?.focus({ preventScroll: true });
         }}
@@ -666,14 +676,39 @@ function Reader({
         }}
       >
         <div>
-          <div
+          <button
+            type="button"
             className="handle"
+            aria-label={sheetExpanded ? "Collapse sheet" : "Expand sheet"}
+            aria-expanded={sheetExpanded}
             onPointerDown={(e) => {
+              suppressHandleClick.current = false;
               drag.current = e.clientY;
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerUp={(e) => {
-              if (e.clientY - drag.current > 45) dialog.current?.close();
+              if (drag.current === null) return;
+              const distance = e.clientY - drag.current;
+              drag.current = null;
+              if (distance < -45) {
+                suppressHandleClick.current = true;
+                setSheetExpanded(true);
+              } else if (distance > 45) {
+                suppressHandleClick.current = true;
+                if (sheetExpanded) setSheetExpanded(false);
+                else dialog.current?.close();
+              }
+            }}
+            onPointerCancel={() => {
+              drag.current = null;
+            }}
+            onClick={(e) => {
+              if (suppressHandleClick.current && e.detail > 0) {
+                suppressHandleClick.current = false;
+                return;
+              }
+              suppressHandleClick.current = false;
+              setSheetExpanded((expanded) => !expanded);
             }}
           />
           <header>

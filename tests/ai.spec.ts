@@ -588,7 +588,7 @@ test("AI-27 · empty vocabulary retains cached paragraph tabs", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("29 of 30");
   await expect(dialog.locator(".dictionary-card").first()).toBeVisible();
-  await expect(dialog.locator(".result strong")).toHaveCount(0);
+  await expect(dialog.locator(".result strong, .contextual-vocabulary-row strong")).toHaveCount(0);
   await expect(dialog).not.toContainText("No vocabulary matches");
   await dialog.getByRole("tab", { name: "Hints" }).tap();
   await expect(dialog).toContainText(train.hint);
@@ -739,10 +739,13 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
     page.locator("article p").nth(1).getByText("wartete", { exact: true }),
   );
   await expect(d.locator(".dictionary-card .definition strong").filter({hasText: /^warten$/})).toHaveCount(1);
-  await expect(d.locator(".result strong").filter({hasText: /^warten$/})).toHaveCount(0);
+  await expect(d.locator(".result strong, .contextual-vocabulary-row strong").filter({hasText: /^warten$/})).toHaveCount(0);
   for (const tab of ["Vocabulary", "Hints", "Translation"]) {
     await d.getByRole("tab", { name: tab }).tap();
-    await expect(d.locator(".original")).toHaveCSS("border-top-width", "1px");
+    await expect(d.locator(".original")).toHaveCount(0);
+    await expect(d.locator(".excerpt")).toHaveText(
+      passage.slice(sentenceRanges(passage)[0].start, sentenceRanges(passage)[0].end),
+    );
     if (tab !== "Vocabulary") await expect(d.locator(".result").last()).toHaveCSS(
       "border-bottom-width",
       "0px",
@@ -762,7 +765,7 @@ test("AI-28 AI-29 AI-30 · guest consent, imported paragraph, selective cards an
     page,
     page.locator("article p").nth(1).getByText("stieg", { exact: true }),
   );
-  await expect(d.locator(".result strong")).toHaveText([
+  await expect(d.locator(".contextual-vocabulary-row strong")).toHaveText([
     "einsteigen",
     "die Daumen drücken",
   ]);
@@ -927,6 +930,6 @@ test("DICT-1 DICT-2 AI-5 · pending word lookup, paragraph analysis and another 
   await dialog.getByRole("tab", { name: "Vocabulary" }).tap();
   await expect(dialog.locator(".dictionary-card .definition strong").filter({hasText: /^tragen$/})).toHaveCount(1);
   await expect(dialog.locator(".dictionary-card .definition strong").filter({hasText: /^Flasche$/})).toHaveCount(1);
-  await expect(dialog.locator(".result strong").filter({hasText: /^(tragen|die Flasche)$/})).toHaveCount(0);
+  await expect(dialog.locator(".result strong, .contextual-vocabulary-row strong").filter({hasText: /^(tragen|die Flasche)$/})).toHaveCount(0);
   expect(qa.calls).toHaveLength(1);
 });

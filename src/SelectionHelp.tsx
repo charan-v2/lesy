@@ -49,7 +49,6 @@ import {
   rememberSentenceHelp,
   sentenceHelpCooling,
   sentenceHelpFailed,
-  sentenceHelpInFlight,
   subscribeSentenceHelp,
   validateSentenceBundle,
   SentenceHelpError,
@@ -446,10 +445,6 @@ export function SelectionHelp({
           {passage.text.slice(selection.sentence.start, selection.sentence.end)}
         </p>
         <Help bookId={bookId} selection={selection} tab={tab} />
-        <details className="original">
-          <summary>Original paragraph</summary>
-          <p lang="de">{passage.text}</p>
-        </details>
       </ParagraphTabs>
     );
   return (
@@ -458,10 +453,6 @@ export function SelectionHelp({
         {passage.text.slice(selection.sentence.start, selection.sentence.end)}
       </p>
       <SentenceAnalysis bookId={bookId} selection={selection} tab={tab} />
-      <details className="original">
-        <summary>Original paragraph</summary>
-        <p lang="de">{passage.text}</p>
-      </details>
     </ParagraphTabs>
   );
 }
@@ -473,6 +464,7 @@ function SentenceVocabulary({
   loading,
   failed,
   excludeWord,
+  includeContextualTerms = true,
 }: {
   items: PrefetchedDictionary[];
   sentenceText: string;
@@ -480,6 +472,7 @@ function SentenceVocabulary({
   loading: boolean;
   failed: boolean;
   excludeWord?: string;
+  includeContextualTerms?: boolean;
 }) {
   const entries = useMemo(() => {
     const groups = new Map<
@@ -554,6 +547,22 @@ function SentenceVocabulary({
     }
     return Array.from(groups.values());
   }, [items, answer, excludeWord]);
+  const dictionaryEntries = entries.flatMap(({ result }) => result.entries);
+  const seenContextual = new Set<string>();
+  const contextualTerms = answer && includeContextualTerms
+    ? uncoveredVocabulary(answer.terms, dictionaryEntries).filter((term) => {
+        const lemma = term.lemma
+          .normalize("NFC")
+          .trim()
+          .toLocaleLowerCase("de")
+          .replace(/^(der|die|das)\s+/u, "")
+          .replace(/\s+/g, " ");
+        if (seenContextual.has(lemma)) return false;
+        seenContextual.add(lemma);
+        return true;
+      })
+    : [];
+  const attribution = items.find(({ result }) => result)?.result?.attribution;
   const additionalItems = excludeWord
     ? items.filter(
         ({ word }) => word.normalize("NFC") !== excludeWord.normalize("NFC"),
@@ -568,17 +577,54 @@ function SentenceVocabulary({
           key={result.entries[0]?.lemma ?? word}
           word={word}
           prefetched={result}
-          preferAdjective={Array.from(new Intl.Segmenter("de", { granularity: "word" }).segment(sentenceText)).some(part => part.isWordLike && part.segment === word && followsNoun(sentenceText, part.index + part.segment.length))}
+          showAttribution={false}
+          preferAdjective={Array.from(
+            new Intl.Segmenter("de", { granularity: "word" }).segment(
+              sentenceText,
+            ),
+          ).some(
+            (part) =>
+              part.isWordLike &&
+              part.segment === word &&
+              followsNoun(sentenceText, part.index + part.segment.length),
+          )}
           preferredSenseIds={Array.from(preferredSenseIds)}
         />
       ))}
+      {contextualTerms.map((term) => (
+        <section
+          className="contextual-vocabulary-row vocabulary-row"
+          key={term.parts[0].id}
+          aria-label="Contextual AI vocabulary"
+        >
+          <div className="definition">
+            <strong lang="de">{term.lemma}</strong>
+            {term.pos && <small lang="en">{term.pos}</small>}
+            <small className="vocabulary-source">In context</small>
+          </div>
+          <p className="dictionary-sense" lang="en">
+            {term.english}
+          </p>
+          {paraphrase(term) && (
+            <p className="meaning" lang="de">
+              {paraphrase(term)}
+            </p>
+          )}
+        </section>
+      ))}
+      {attribution && (entries.length > 0 || contextualTerms.length > 0) && (
+        <DictionaryAttribution
+          attribution={attribution}
+          contextual={contextualTerms.length > 0}
+        />
+      )}
       {loading && <p role="status">Finding more dictionary vocabulary…</p>}
       {failed && (
         <aside role="alert">
           Some dictionary entries are temporarily unavailable.
         </aside>
       )}
-      {!loading && !failed && entries.length === 0 && !excludeWord && (
+      {!loading && !failed && entries.length === 0 && contextualTerms.length === 0 && !excludeWord && (
         <p>No dictionary entries were found for this sentence.</p>
       )}
     </div>
@@ -602,7 +648,8 @@ function SentenceAnalysis({
   const { session, quota, busy, error } = useAccount();
   const [problem, report] = useState(false);
   const [cooldown, setCooldown] = useState(false);
-  const automaticSent = useRef(false);
+  // A selection opened while another lookup is pending must not silently queue a paid request.
+  const automaticSent = useRef(Boolean(busy));
   const [cacheReady, setCacheReady] = useState(false);
   const [cache, setCache] = useState<{
     key: string;
@@ -839,7 +886,7 @@ function SentenceAnalysis({
       !oversize;
     if (canAutomaticallySend && cache) {
       if (busy) {
-        if (sentenceHelpInFlight(cache.key)) automaticSent.current = true;
+        automaticSent.current = true;
         return;
       }
       automaticSent.current = true;
@@ -864,6 +911,7 @@ function SentenceAnalysis({
         items={dictionary}
         sentenceText={sentenceText}
         answer={currentAnswer}
+        includeContextualTerms={whole}
         loading={dictionaryLoading}
         failed={dictionaryFailed}
         excludeWord={!whole ? passage.text.slice(start, end) : undefined}
@@ -922,31 +970,16 @@ function SentenceAnalysis({
               You’ve used today’s 30 lookups. Try again at midnight in Berlin.
             </aside>
           )}
-          {tab === "Vocabulary" ? (
-          whole ? (
-            <Result
-              answer={currentAnswer}
-              word={null}
-              tab={tab}
-              coveredDictionaryEntries={dictionary.flatMap(({ result }) =>
-                result?.found ? result.entries : [],
-              )}
-            />
-          ) : focused ? (
+          {tab !== "Vocabulary" ? (
+            <Result answer={currentAnswer} word={null} tab={tab} />
+          ) : !whole && focused ? (
             <Result
               answer={currentAnswer}
               word={word}
               wordForm={wordForm}
               tab={tab}
             />
-          ) : null
-        ) : (
-          <Result
-            answer={currentAnswer}
-            word={null}
-            tab={tab}
-          />
-          )}
+          ) : null}
           {busy && <div role="status">Preparing reading help…</div>}
           {problem &&
             !cooldown &&
@@ -1096,11 +1129,13 @@ function DictionaryCard({
   preferredSenseIds = [],
   preferAdjective = false,
   prefetched,
+  showAttribution = true,
 }: {
   word: string;
   preferredSenseIds?: string[];
   preferAdjective?: boolean;
   prefetched?: DictionaryResponse;
+  showAttribution?: boolean;
 }) {
   const [attempt, retry] = useState(0);
   const [state, setState] = useState<
@@ -1191,7 +1226,10 @@ function DictionaryCard({
     );
   }
   return (
-    <section className="dictionary-card" aria-label="German dictionary">
+    <section
+      className="dictionary-card vocabulary-row"
+      aria-label="German dictionary"
+    >
       {result.found ? (
         primaryEntry && primarySense ? (
           <div className="dictionary-entry">
@@ -1217,48 +1255,47 @@ function DictionaryCard({
       ) : (
         <p>No dictionary entry found.</p>
       )}
-      <footer className="dictionary-attribution">
-        <a
-          href={result.attribution.sourceUrl}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Wiktionary
-        </a>
-        <a
-          href={result.attribution.licenseUrl}
-          target="_blank"
-          rel="noreferrer"
-        >
-          CC BY-SA 4.0
-        </a>
-        <details>
-          <summary>Source and license</summary>
-          <p>{result.attribution.text}</p>
-          <p>
-            Dataset {result.attribution.datasetVersion}; dump{" "}
-            {result.attribution.sourceDumpDate}; extracted{" "}
-            {result.attribution.sourceExtractedDate}. License:{" "}
-            {result.attribution.license}.
-          </p>
-          <a
-            href={result.attribution.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Full source
-          </a>
-          {" · "}
-          <a
-            href={result.attribution.licenseUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Full license
-          </a>
-        </details>
-      </footer>
+      {showAttribution && (
+        <DictionaryAttribution attribution={result.attribution} />
+      )}
     </section>
+  );
+}
+
+function DictionaryAttribution({
+  attribution,
+  contextual = false,
+}: {
+  attribution: DictionaryResponse["attribution"];
+  contextual?: boolean;
+}) {
+  return (
+    <footer className="dictionary-attribution">
+      {contextual && <span>Dictionary source:</span>}
+      <a href={attribution.sourceUrl} target="_blank" rel="noreferrer">
+        Wiktionary via Kaikki
+      </a>
+      <a href={attribution.licenseUrl} target="_blank" rel="noreferrer">
+        {attribution.license}
+      </a>
+      {contextual && (
+        <span>Contextual meanings are selected with AI. Dictionary glosses come from Wiktionary.</span>
+      )}
+      <details>
+        <summary>Source and license</summary>
+        <p>{attribution.text}</p>
+        <p>
+          Dataset {attribution.datasetVersion}; license: {attribution.license}.
+        </p>
+        <a href={attribution.sourceUrl} target="_blank" rel="noreferrer">
+          Full source
+        </a>
+        {" · "}
+        <a href={attribution.licenseUrl} target="_blank" rel="noreferrer">
+          Full license
+        </a>
+      </details>
+    </footer>
   );
 }
 const labels = ["Vocabulary", "Hints", "Translation"];

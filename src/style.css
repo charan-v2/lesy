@@ -179,8 +179,22 @@ dialog::backdrop {
   background: #192d2544;
 }
 .handle {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   padding: 12px;
+  cursor: grab;
   touch-action: none;
+}
+.handle:focus-visible {
+  outline: 2px solid #21634e;
+  outline-offset: -3px;
+}
+.handle:active {
+  cursor: grabbing;
 }
 .handle:before {
   content: "";
@@ -204,6 +218,13 @@ dialog[open] > div {
   display: flex;
   flex-direction: column;
   max-height: calc(65dvh - max(16px, env(safe-area-inset-bottom)));
+}
+dialog.sheet-expanded {
+  max-height: 90dvh;
+}
+dialog.sheet-expanded[open] > div {
+  height: min(760px, 85dvh);
+  max-height: calc(90dvh - max(16px, env(safe-area-inset-bottom)));
 }
 dialog header {
   padding: 0 0 12px;
@@ -239,6 +260,9 @@ dialog::backdrop {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.content {
+  min-height: 0;
+}
 .excerpt {
   margin: 0 0 12px;
   font-size: 24px;
@@ -249,10 +273,6 @@ summary {
   font-size: 14px;
   font-weight: 600;
   line-height: 44px;
-}
-.original {
-  margin-top: 12px;
-  border-top: 1px solid #dfe4da;
 }
 .notice {
   color: #57655e;
@@ -270,6 +290,9 @@ summary {
 .paragraph-sheet[open] > div {
   height: min(520px, 62dvh);
 }
+.paragraph-sheet.sheet-expanded[open] > div {
+  height: min(760px, 85dvh);
+}
 .paragraph-sheet .content {
   flex: 1;
 }
@@ -280,30 +303,31 @@ summary {
   border-radius: 14px;
   background: #fafbf7;
 }
+.sentence-vocabulary {
+  display: grid;
+}
+.sentence-vocabulary .vocabulary-row {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e1e6dc;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sentence-vocabulary .dictionary-card {
+  margin: 0;
+  padding-inline: 0;
+  border-inline: 0;
+  border-top: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .dictionary-entry + .dictionary-entry {
   border-top: 1px solid #e1e6dc;
   margin-top: 10px;
   padding-top: 10px;
-}
-.dictionary-sense,
-.dictionary-alternative p {
-  margin: 8px 0 0;
-  font: 15px/1.5 system-ui;
-}
-.dictionary-more {
-  border-top: 1px solid #e1e6dc;
-  margin-top: 8px;
-}
-.dictionary-more summary {
-  line-height: 36px;
-}
-.dictionary-alternative {
-  border-top: 1px solid #e1e6dc;
-  margin-top: 8px;
-  padding-top: 8px;
-}
-.sentence-vocabulary > .dictionary-card:first-child {
-  margin-top: 8px;
 }
 .dictionary-card .definition {
   display: flex;
@@ -323,10 +347,56 @@ summary {
   margin: 4px 0;
   font: 13px/1.45 system-ui;
 }
-.dictionary-card ul {
-  margin: 8px 0;
-  padding-inline-start: 20px;
+.dictionary-sense,
+.dictionary-alternative p {
+  margin: 8px 0 0;
   font: 15px/1.5 system-ui;
+}
+.sentence-vocabulary .dictionary-sense {
+  margin: 2px 0 0;
+  font: 14px/1.45 system-ui;
+}
+.dictionary-more {
+  border-top: 1px solid #e1e6dc;
+  margin-top: 8px;
+}
+.dictionary-more summary {
+  line-height: 36px;
+}
+.dictionary-alternative {
+  border-top: 1px solid #e1e6dc;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.sentence-vocabulary .vocabulary-row .definition {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sentence-vocabulary .vocabulary-row .definition strong {
+  font-size: 18px;
+  letter-spacing: -0.25px;
+}
+.sentence-vocabulary .vocabulary-row .definition small,
+.dictionary-forms {
+  color: #647366;
+}
+.sentence-vocabulary .vocabulary-row .definition small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.sentence-vocabulary .vocabulary-row .dictionary-forms {
+  margin: 2px 0;
+  font: 13px/1.45 system-ui;
+}
+.sentence-vocabulary .vocabulary-row .meaning {
+  margin: 2px 0 0;
+  font: 13px/1.4 system-ui;
+  color: #52665b;
+}
+.vocabulary-source {
+  font-style: italic;
 }
 .dictionary-attribution {
   display: flex;

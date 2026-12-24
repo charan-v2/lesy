@@ -111,10 +111,9 @@ test("TURN-1 · text swipes cancel holds and a last-line hold selects across pag
   await touch("touchStart", pos.x, pos.y);
   await page.waitForTimeout(650);
   await touch("touchEnd");
-  await page.getByText("Original paragraph").tap();
-  await expect(page.locator("dialog .original p")).toHaveText(
-    await page.locator("article p").nth(2).innerText(),
-  );
+  const selected = await page.locator("article .selected").allTextContents();
+  await expect(page.locator("dialog .original")).toHaveCount(0);
+  await expect(page.locator("dialog .excerpt")).toHaveText(selected.join(""));
   await page.getByRole("button", { name: "Close" }).tap();
   expect(await last()).toEqual(pos);
   await expect(page.locator("article")).toBeVisible();

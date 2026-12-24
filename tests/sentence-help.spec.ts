@@ -37,6 +37,13 @@ function ranges(text: string) {
 function dictionaryResponse(word: string, id: number): import("../src/dictionary").DictionaryResponse {
   const garden = word.toLocaleLowerCase("de") === "garten";
   const lowerWord = word.toLocaleLowerCase("de");
+  if (lowerWord === "stehen" || lowerWord === "bleibt")
+    return {
+      query: word,
+      found: false,
+      entries: [],
+      attribution: dictionaryResponse("fixture", 1).attribution,
+    };
   if (lowerWord === "zug")
     return {
       query: word,
@@ -92,14 +99,29 @@ function dictionaryResponse(word: string, id: number): import("../src/dictionary
     entries: [
       {
         id: `de_${String(id).padStart(16, "0")}`,
-        lemma: garden ? "der Garten" : word,
-        pos: garden ? "noun" : word === "Der" ? "article" : "noun",
+        lemma:
+          garden ? "der Garten" : word === "Schwester" ? "die Schwester" : word,
+        pos:
+          garden || word === "Schwester"
+            ? "noun"
+            : word === "Der"
+              ? "article"
+              : "noun",
         match: "direct",
-        ...(garden ? { gender: ["m"], plural: ["Gärten"] } : {}),
+        ...(garden
+          ? { gender: ["m"], plural: ["Gärten"] }
+          : word === "Schwester"
+            ? { gender: ["f"], plural: ["Schwestern"] }
+            : {}),
         senses: [
           {
             id: `ds_${String(id).padStart(16, "0")}`,
-            gloss: garden ? "garden" : `fixture meaning for ${word}`,
+            gloss:
+              garden
+                ? "garden"
+                : word === "Schwester"
+                  ? "a sister"
+                  : `fixture meaning for ${word}`,
           },
           {
             id: garden
@@ -154,6 +176,7 @@ async function setup(
     quota?: { remaining: number; code: "ok" | "personal"; };
     contextualGarden?: boolean;
     contextualGrune?: boolean;
+    contextualStanding?: boolean;
   },
 ) {
   const dictionaryCalls: string[] = [];
@@ -184,7 +207,13 @@ async function setup(
     });
   });
   await page.addInitScript(
-    ({ permission, mode, contextualGarden, contextualGrune }) => {
+    ({
+      permission,
+      mode,
+      contextualGarden,
+      contextualGrune,
+      contextualStanding,
+    }) => {
       localStorage.setItem("lesy.help.permission", permission);
       const browser = window as SentenceWindow;
       const nativeFetch = window.fetch.bind(window);
@@ -272,7 +301,24 @@ async function setup(
                         ],
                       },
                     ]
-              : [];
+                  : contextualStanding && text.includes("stehen")
+                    ? [
+                        {
+                          lemma: "stehen",
+                          pos: "verb",
+                          german: "to remain on one's feet",
+                          english: "to stand",
+                          parts: [
+                            {
+                              id: wordParts.findIndex(
+                                (word) => word.segment === "stehen",
+                              ),
+                              form: "stehen",
+                            },
+                          ],
+                        },
+                      ]
+                    : [];
           const second = text.includes("Sie war leer.");
           return {
             terms,
@@ -342,6 +388,7 @@ async function setup(
       mode: options.stream,
       contextualGarden: options.contextualGarden ?? false,
       contextualGrune: options.contextualGrune ?? false,
+      contextualStanding: options.contextualStanding ?? false,
     },
   );
   return dictionaryCalls;
@@ -496,6 +543,31 @@ test("AI-35 · reopening the same sentence during a stream coalesces without ano
   ).toBe(1);
 });
 
+test("AI-34 · switching sentences while a lookup is pending does not queue another call", async ({ page }) => {
+  await setup(page, { stream: "paused" });
+  await page.goto("/");
+  await openImported(page, paragraph);
+  await hold(page, "Er");
+  const dialog = page.getByRole("dialog");
+  const requests = () => page.evaluate(() => (window as SentenceWindow).__sentenceRequests ?? []);
+  await expect.poll(async () => (await requests()).length).toBe(1);
+  await page.getByLabel("Close", { exact: true }).tap();
+  await hold(page, "leer");
+  await expect(dialog.getByText("Preparing reading help…")).toBeVisible();
+  await expect(dialog.locator(".excerpt")).toHaveText("Sie war leer.");
+  await page.evaluate(() => (window as SentenceWindow).__releaseSentenceStream?.());
+  await expect(dialog.getByRole("button", { name: "Get help", exact: true })).toBeVisible();
+  expect(await requests()).toHaveLength(1);
+  await dialog.getByRole("tab", { name: "Hints" }).tap();
+  await expect(dialog.getByRole("button", { name: "Get help", exact: true })).toBeVisible();
+  expect(await requests()).toHaveLength(1);
+  await dialog.getByRole("button", { name: "Get help", exact: true }).tap();
+  await expect.poll(async () => (await requests()).length).toBe(2);
+  expect((await requests())[1].body.sentence).toEqual(ranges(paragraph)[1]);
+  await page.evaluate(() => (window as SentenceWindow).__releaseSentenceStream?.());
+  await expect(dialog.getByText("Hint for the selected sentence.")).toBeVisible();
+});
+
 test("DICT-9 · compact entry expands alternatives and tapped filler/late words remain in sentence vocabulary", async ({
   page,
 }) => {
@@ -513,10 +585,14 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   await expect(dialog.getByLabel("German dictionary")).toBeVisible();
   await expect(dialog.getByText("garden", { exact: true })).toBeVisible();
   await expect(dialog.getByText("a garden plot", { exact: true })).toBeHidden();
-  await expect(dialog.getByRole("link", { name: "Wiktionary" })).toBeVisible();
+  await expect(dialog.locator(".dictionary-attribution")).toHaveCount(1);
+  await expect(
+    dialog.getByRole("link", { name: "Wiktionary via Kaikki" }),
+  ).toBeVisible();
   await expect(
     dialog.getByRole("link", { name: "CC BY-SA 4.0" }),
   ).toBeVisible();
+  await expect(dialog.getByText(/dump|extracted/)).toHaveCount(0);
   await dialog.getByText("More", { exact: true }).tap();
   await expect(
     dialog.getByText("a garden plot", { exact: true }),
@@ -531,7 +607,8 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
   await expect(
     dialog.locator(".dictionary-card").filter({ hasText: "der Garten" }),
   ).toHaveCount(1);
-  await expect(dialog.locator(".result strong")).toHaveCount(0);
+  await expect(dialog.locator(".sentence-vocabulary .dictionary-attribution")).toHaveCount(1);
+  await expect(dialog.locator(".result strong, .contextual-vocabulary-row strong")).toHaveCount(0);
   await expect(dialog.getByText("a garden plot", { exact: true })).toBeVisible();
   await dialog
     .locator(".dictionary-card")
@@ -553,6 +630,124 @@ test("DICT-9 · compact entry expands alternatives and tapped filler/late words 
     (window as SentenceWindow).__sentenceRequests?.length ?? 0,
   );
   expect(posts).toBe(1);
+});
+
+test("DICT-9 · dictionary and contextual vocabulary share one grouped list and one truthful source footer", async ({
+  page,
+}) => {
+  await setup(page, { stream: "immediate", contextualStanding: true });
+  await page.goto("/");
+  await openImported(page, "Die Schwester kann stehen.");
+  await hold(page, "Schwester");
+
+  const dialog = page.getByRole("dialog");
+  const dictionaryRow = dialog
+    .locator(".sentence-vocabulary .dictionary-card")
+    .filter({ hasText: "die Schwester" });
+  const contextualRow = dialog.locator(".contextual-vocabulary-row");
+  await expect(dictionaryRow).toHaveCount(1);
+  await expect(dictionaryRow).toContainText("noun");
+  await expect(dictionaryRow).toContainText("plural: Schwestern");
+  await expect(dictionaryRow).toContainText("a sister");
+  await expect(contextualRow).toContainText("stehen");
+  await expect(contextualRow).toContainText("to stand");
+  await expect(contextualRow).toContainText("to remain on one's feet");
+  await expect(dictionaryRow).toHaveClass(/vocabulary-row/);
+  await expect(contextualRow).toHaveClass(/vocabulary-row/);
+  await expect(
+    dictionaryRow.locator(".definition strong", { hasText: "die Schwester" }),
+  ).toHaveCount(1);
+  const rowStyles = await Promise.all(
+    [dictionaryRow, contextualRow].map((row) =>
+      row.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [style.fontFamily, style.fontSize, style.paddingBlock];
+      }),
+    ),
+  );
+  expect(rowStyles[0]).toEqual(rowStyles[1]);
+  const source = dialog.locator(".sentence-vocabulary .dictionary-attribution");
+  await expect(source).toHaveCount(1);
+  await expect(source).toContainText("Dictionary source");
+  await expect(source.getByRole("link", { name: "Wiktionary via Kaikki" })).toHaveAttribute(
+    "href",
+    "https://kaikki.org/dictionary/German/",
+  );
+  await expect(source.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by-sa/4.0/",
+  );
+  await expect(source).toContainText("Contextual meanings are selected with AI");
+  await expect(source.getByText("Source and license")).toBeVisible();
+  await expect(source.getByText(/dump|extracted/)).toHaveCount(0);
+});
+
+test("HELP-7 · sheet expands by keyboard or upward drag and collapses before closing", async ({
+  page,
+}) => {
+  await setup(page, { stream: "immediate" });
+  await page.goto("/");
+  await openImported(page, paragraph);
+  await hold(page, "Er");
+
+  const dialog = page.getByRole("dialog");
+  const toggle = dialog.locator(".handle");
+  await expect(toggle).toHaveAttribute("aria-label", "Expand sheet");
+  const collapsedHeight = (await dialog.boundingBox())!.height;
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(dialog.locator(".content")).toHaveCSS("overflow-y", "auto");
+  expect((await dialog.boundingBox())!.height).toBeGreaterThan(collapsedHeight);
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  const handle = dialog.getByRole("button", { name: "Expand sheet" });
+  const bounds = (await handle.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y - 100, { steps: 4 });
+  await page.mouse.up();
+  await expect(dialog.getByRole("button", { name: "Collapse sheet" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+
+  const expandedHandle = dialog.getByRole("button", { name: "Collapse sheet" });
+  const expandedBounds = (await expandedHandle.boundingBox())!;
+  await page.mouse.move(
+    expandedBounds.x + expandedBounds.width / 2,
+    expandedBounds.y + expandedBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    expandedBounds.x + expandedBounds.width / 2,
+    expandedBounds.y + expandedBounds.height / 2 + 100,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+  await expect(dialog.getByRole("button", { name: "Expand sheet" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+
+  const collapsedHandle = dialog.getByRole("button", { name: "Expand sheet" });
+  const collapsedBounds = (await collapsedHandle.boundingBox())!;
+  await page.mouse.move(
+    collapsedBounds.x + collapsedBounds.width / 2,
+    collapsedBounds.y + collapsedBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    collapsedBounds.x + collapsedBounds.width / 2,
+    collapsedBounds.y + collapsedBounds.height / 2 + 100,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("article")).toBeFocused();
 });
 
 test("DICT-9 · adjective and common-noun defaults use sentence context", async ({
