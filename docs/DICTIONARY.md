@@ -65,7 +65,7 @@ Implemented in [api/dictionary.ts](../api/dictionary.ts) and [server/dictionary.
 - **Request**: `POST /api/dictionary` with `Content-Type: application/json` and a JSON object containing only `word`.
   - Query strings, extra body fields, compressed bodies, oversized bodies and non-POST methods are rejected.
   - Normalized to NFC; length `1..64`; must contain at least one Unicode letter; rejects whitespace, control/bidi characters, `<`, `>`, `/`, `\`.
-  - The browser omits credentials and referrer. No passage, context, book/account identifier or log payload is accepted or generated.
+  - The browser uses same-origin credentials (never third-party credentials) so Vercel-protected previews can authenticate; it omits the referrer. The dictionary handler ignores cookies. The JSON body contains only `word`; no passage, context, book/account identifier or log payload is accepted or generated.
 - **Response headers**: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`.
 - **Status codes**:
   - `200`: typed JSON payload (`found: true` with up to 20 deduplicated entries, direct matches first; or explicit miss `found: false, entries: []`). Always includes `attribution`.
@@ -104,7 +104,7 @@ Implemented in [api/dictionary.ts](../api/dictionary.ts) and [server/dictionary.
 
 ### Reader behavior, attribution and share-alike
 
-All served entries originate from English Wiktionary (`enwiktionary` dump `2026-10-01`), extracted by Kaikki.org / Wiktextract (`2026-10-30`), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (and GFDL per [Wiktionary:Copyrights](https://en.wiktionary.org/wiki/Wiktionary:Copyrights)). The card displays the attribution, dataset version and license/source links. Word results are cached in memory (up to 200 successful queries) and identical in-flight lookups are coalesced. Misses remain explicit; network errors offer retry and never trigger AI.
+All served entries originate from English Wiktionary (`enwiktionary` dump `2026-10-01`), extracted by Kaikki.org / Wiktextract (`2026-10-30`), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (and GFDL per [Wiktionary:Copyrights](https://en.wiktionary.org/wiki/Wiktionary:Copyrights)). The card displays the attribution, dataset version and license/source links. Word results are cached in memory (up to 200 successful queries) and identical in-flight lookups are coalesced. Misses remain explicit; network errors offer retry and never trigger AI. The browser uses same-origin credentials only to pass Vercel preview protection; the dictionary handler neither inspects nor logs cookies.
 
 Paragraph analysis is separately consent-gated. Before reserving AI quota, the server obtains bounded dictionary candidates for useful paragraph words, including only exact dictionary-verified separable verb combinations. The provider returns candidate IDs, not glosses. The server validates candidate entry/sense IDs and maps canonical dictionary lemma, POS and English gloss into the answer. It keeps both hints and the full translation when candidates are missing or unusable. When an analysis is merged with a missing contextual word result, preserve the original hints and translation and do not reserve a second lookup for the merge.
 

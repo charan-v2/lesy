@@ -605,7 +605,7 @@ describe("DICT-6 · Browser lookup privacy, coalescing, and retries", () => {
     },
   });
 
-  it("uses a bounded POST and coalesces concurrent and cached lookups", async () => {
+  it("uses a same-origin bounded POST and coalesces concurrent and cached lookups", async () => {
     let finish!: (value: Response) => void;
     const fetchMock = vi.fn(
       (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -622,13 +622,13 @@ describe("DICT-6 · Browser lookup privacy, coalescing, and retries", () => {
       expect(url).toBe("/api/dictionary");
       expect(init).toMatchObject({
         method: "POST",
-        credentials: "omit",
+        credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
         referrerPolicy: "no-referrer",
-        headers: { "content-type": "application/json" },
         body: JSON.stringify({ word: "lesy-cache-fixture" }),
       });
+      expect(init?.headers).toEqual({ "content-type": "application/json" });
       finish(new Response(JSON.stringify(response("lesy-cache-fixture"))));
       const [a, b] = await Promise.all([first, second]);
       expect(a).toEqual(b);

@@ -82,7 +82,7 @@ export async function lookupDictionary(word: string) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ word: query }),
-      credentials: "omit",
+      credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
       referrerPolicy: "no-referrer",
