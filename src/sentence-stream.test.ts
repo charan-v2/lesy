@@ -215,6 +215,43 @@ function makeChunkedSseEvents(
   return out;
 }
 
+function makeMetadataHeavySseEvents(content: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < content.length; i++) {
+    const payload = JSON.stringify({
+      id: "gen-fixture-001",
+      object: "chat.completion.chunk",
+      created: 1766592000,
+      model: route.model_id,
+      provider: "Parasail",
+      choices: [
+        {
+          index: 0,
+          delta:
+            i === 0
+              ? { role: "assistant", content: content[i] }
+              : { content: content[i] },
+          finish_reason: null,
+        },
+      ],
+      usage: { cost: 0.0012, prompt_tokens: 700, completion_tokens: 1600 },
+    });
+    out.push(`id: gen-fixture-001\ncreated: 1766592000\ndata: ${payload}\n\n`);
+  }
+  out.push(
+    sseFrame({
+      id: "gen-fixture-001",
+      created: 1766592000,
+      model: route.model_id,
+      provider: "Parasail",
+      choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+      usage: { cost: 0.0012, prompt_tokens: 700, completion_tokens: 1600 },
+    }),
+    sseFrame("[DONE]"),
+  );
+  return out;
+}
+
 function makeNdjsonRequest(
   body: unknown = { paragraph, selection: null, sentence: s1 },
   extraHeaders: Record<string, string> = {},
@@ -618,6 +655,47 @@ describe("AI-36 · Sentence-first NDJSON streaming", () => {
     expect(elapsedMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("accepts valid structured output across realistic metadata-heavy SSE frames over 256 KiB", async () => {
+    const payload = JSON.stringify({
+      selected: s1Wire,
+      rest: [s0Wire, s2Wire],
+    });
+    const events = makeMetadataHeavySseEvents(payload);
+    const wireBytes = new TextEncoder().encode(events.join("")).byteLength;
+    expect(wireBytes).toBeGreaterThan(256 * 1024);
+    expect(wireBytes).toBeLessThan(2 * 1024 * 1024);
+
+    const h = makeHarness({
+      sseResponse: () =>
+        new Response(makeFragmentedStream(events), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        }),
+    });
+    const res = await serve(
+      makeNdjsonRequest({ paragraph, selection: null, sentence: s1 }),
+      baseEnv,
+      h.transport,
+      h.run,
+    );
+
+    expect(res.status).toBe(200);
+    const output = await readNdjson(res);
+    expect(output.map((event) => event.type)).toEqual([
+      "sentence",
+      "sentence",
+      "sentence",
+      "complete",
+    ]);
+    expect(output.at(-1)).toMatchObject({
+      type: "complete",
+      allowance: { remaining: 29 },
+    });
+    expect(h.calls.filter((call) => call.event === "failed")).toHaveLength(0);
+    expect(h.calls.filter((call) => call.event === "success")).toHaveLength(1);
+    expect(h.getDispatchCount()).toBe(1);
+  });
+
   it("emits first complete validated sentence BEFORE remaining upstream SSE chunks arrive and measures synthetic timing", async () => {
     let releaseRest!: () => void;
     const restGate = new Promise<void>((resolve) => {
@@ -833,9 +911,16 @@ describe("AI-36 · Sentence-first NDJSON streaming", () => {
 
   it("fails safely without claiming success on missing usage, truncation, ordering, duplicate, wrong model/provider, cost overrun, and mid-stream errors", async () => {
     const valid = JSON.stringify({ selected: s1Wire, rest: [s0Wire, s2Wire] });
+    const oversizedTransport = Array(7000)
+      .fill(": " + "x".repeat(300) + "\n\n")
+      .join("");
+    expect(new TextEncoder().encode(oversizedTransport).byteLength).toBeGreaterThan(
+      2 * 1024 * 1024,
+    );
     const badCases: Array<{
       name: string;
       events: string[];
+      byteStep?: number;
       expectBusy?: boolean;
     }> = [
       {
@@ -915,6 +1000,27 @@ describe("AI-36 · Sentence-first NDJSON streaming", () => {
         name: "malformed JSON",
         events: [sseFrame("not-json"), sseFrame("[DONE]")],
       },
+      {
+        name: "structured content exceeds its unchanged limit",
+        events: makeChunkedSseEvents(valid + " ".repeat(14001), {
+          chunkSize: 128,
+        }),
+      },
+      {
+        name: "SSE line exceeds its bound",
+        events: [": " + "x".repeat(128 * 1024 + 1) + "\n\n"],
+        byteStep: 0,
+      },
+      {
+        name: "SSE event exceeds its bound",
+        events: [Array(130).fill(": " + "x".repeat(1000) + "\n").join("") + "\n"],
+        byteStep: 0,
+      },
+      {
+        name: "total SSE transport exceeds its bound",
+        events: [oversizedTransport],
+        byteStep: 0,
+      },
     ];
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -922,7 +1028,7 @@ describe("AI-36 · Sentence-first NDJSON streaming", () => {
       for (const tc of badCases) {
         const h = makeHarness({
           sseResponse: () =>
-            new Response(makeFragmentedStream(tc.events, 17), {
+            new Response(makeFragmentedStream(tc.events, tc.byteStep ?? 17), {
               status: 200,
               headers: { "Content-Type": "text/event-stream" },
             }),
@@ -946,6 +1052,14 @@ describe("AI-36 · Sentence-first NDJSON streaming", () => {
         expect(h.calls.filter((c) => c.event === "failed"), tc.name).toHaveLength(1);
         expect(h.calls.filter((c) => c.event === "success"), tc.name).toHaveLength(0);
       }
+      expect(
+        warn.mock.calls.every(
+          ([message, stage]) =>
+            message === "Lesy guest failure" &&
+            typeof stage === "string" &&
+            stage.length < 64,
+        ),
+      ).toBe(true);
     } finally {
       warn.mockRestore();
     }
