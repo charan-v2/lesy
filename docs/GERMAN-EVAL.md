@@ -75,3 +75,7 @@ Original two-sentence imported EPUB, cases 06 and 05. Selected 05 first, then 06
 | 06 | “Look at ‘machte’ and ‘auf den Weg’. → Together they mean ‘set out’ or ‘set off’.” / “‘machte sich auf den Weg’ is a separable verb phrase meaning to begin a journey. → Like ‘set out’ in English, it describes starting to go somewhere.” | 0 / 0 / 0 / 1. First omits the reflexive part; second wrongly calls the idiom a separable verb and repeats the meaning. |
 
 This two-case baseline is 3/8 provisional checks. The actual user-reported problem is reproduced on original text; the candidate needs a fresh matching live run and a broader sample before publication.
+
+### Candidate 1 · staging `beac208`
+
+Same original paragraph, selected 05 first on a new tab; 29 → 28, both hints and translation available, neighbor cached. 10.3 s to first hint, completion confirmed by 25.3 s (elapsed including interaction). Ledger delta 877 micros. The model now recognized case 06 as a fixed idiom, but **both hint fields contained two labeled stages**, and the stronger hint repeated the earlier content. In case 05 the first field mixed the earlier-event clue and full past-perfect explanation; the second restated both. This fails the progression gate. Candidate 2 explicitly assigns one concise cue to `hint` and one new explanation to `strongerHint`, with examples in actual field-value form and no numbered labels. Existing provider, format, quota, cache and privacy remain unchanged.
