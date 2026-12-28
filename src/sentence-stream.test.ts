@@ -1093,18 +1093,46 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
       events: string[];
       byteStep?: number;
       expectBusy?: boolean;
+      expectedStage?: string;
     }> = [
       {
         name: "missing usage",
         events: makeChunkedSseEvents(valid, { includeUsage: false }),
       },
       {
-        name: "finish_reason length",
+        name: "AI-39 finish_reason length",
         events: makeChunkedSseEvents(valid, { finishReason: "length" }),
+        expectedStage: "envelope-finish-length",
       },
       {
-        name: "finish_reason content_filter",
+        name: "AI-39 finish_reason content_filter",
         events: makeChunkedSseEvents(valid, { finishReason: "content_filter" }),
+        expectedStage: "envelope-finish-content-filter",
+      },
+      {
+        name: "AI-39 unknown reason never written to logs",
+        events: makeChunkedSseEvents(valid, { finishReason: "private diagnostic value" }),
+        expectedStage: "envelope-finish-other",
+      },
+      {
+        name: "AI-39 missing stop",
+        events: makeChunkedSseEvents(valid).filter((frame) => !frame.includes('"finish_reason":"stop"')),
+        expectedStage: "envelope-finish-missing-stop",
+      },
+      {
+        name: "AI-39 content after DONE",
+        events: [...makeChunkedSseEvents(valid), sseFrame({ choices: [] })],
+        expectedStage: "envelope-after-done",
+      },
+      {
+        name: "AI-39 unexpected choice index",
+        events: [sseFrame({choices: [{index: 1, delta: {content: "private"}}]})],
+        expectedStage: "envelope-choice-index",
+      },
+      {
+        name: "AI-39 unexpected role",
+        events: [sseFrame({choices: [{index: 0, delta: {role: "private", content: "private"}}]})],
+        expectedStage: "envelope-choice-role",
       },
       {
         name: "missing [DONE]",
@@ -1217,6 +1245,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       for (const tc of badCases) {
+        warn.mockClear();
         const h = makeHarness({
           sseResponse: () =>
             new Response(makeFragmentedStream(tc.events, tc.byteStep ?? 17), {
@@ -1242,6 +1271,7 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
         expect(h.getDispatchCount(), tc.name).toBe(1);
         expect(h.calls.filter((c) => c.event === "failed"), tc.name).toHaveLength(1);
         expect(h.calls.filter((c) => c.event === "success"), tc.name).toHaveLength(0);
+        if (tc.expectedStage) expect(warn.mock.calls, tc.name).toEqual([["Lesy guest failure", tc.expectedStage]]);
       }
       expect(
         warn.mock.calls.every(

@@ -1113,7 +1113,7 @@ export async function openSentenceStream(
             sawDone = true;
             return;
           }
-          if (sawDone) throw new GenerationFailure("envelope-choices");
+          if (sawDone) throw new GenerationFailure("envelope-after-done");
           consumeStage = "response-json";
           let parsedJson: unknown;
           try {
@@ -1162,10 +1162,10 @@ export async function openSentenceStream(
           if (choice) {
             if (choice.error) throw new GenerationFailure("upstream-error");
             if (choice.index !== undefined && choice.index !== 0) {
-              throw new GenerationFailure("envelope-choices");
+              throw new GenerationFailure("envelope-choice-index");
             }
             if (choice.delta?.role !== undefined && choice.delta.role !== "assistant") {
-              throw new GenerationFailure("envelope-choices");
+              throw new GenerationFailure("envelope-choice-role");
             }
             if (choice.delta?.content) {
               consumeStage = "answer-schema";
@@ -1179,11 +1179,14 @@ export async function openSentenceStream(
                 choice.finish_reason === "length" ||
                 choice.finish_reason === "content_filter"
               ) {
-                throw new GenerationFailure("envelope-choices", {
-                  reason: choice.finish_reason,
-                });
+                throw new GenerationFailure(
+                  choice.finish_reason === "length"
+                    ? "envelope-finish-length"
+                    : "envelope-finish-content-filter",
+                  { reason: choice.finish_reason },
+                );
               } else {
-                throw new GenerationFailure("envelope-choices");
+                throw new GenerationFailure("envelope-finish-other");
               }
             }
           }
@@ -1249,7 +1252,7 @@ export async function openSentenceStream(
           if (!sawDone) throw new GenerationFailure("stream-truncated");
           if (!sawModel) throw new GenerationFailure("envelope-model");
           if (!sawProvider) throw new GenerationFailure("envelope-provider");
-          if (!sawStop) throw new GenerationFailure("envelope-choices");
+          if (!sawStop) throw new GenerationFailure("envelope-finish-missing-stop");
           if (!finalUsage) throw new GenerationFailure("envelope-usage");
           consumeStage = "answer-json";
           parser.finish();
