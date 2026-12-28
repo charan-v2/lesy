@@ -638,6 +638,8 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     expect(body.messages[0].content).toContain("the prefix is separated");
     expect(body.messages[0].content).toContain("not position");
     expect(body.messages[0].content).toContain("do not give its English gloss yet");
+    expect(body.messages[0].content).toContain("never add a possible consequence");
+    expect(body.messages[0].content).toContain("nicht müssen = no obligation, nicht dürfen = prohibition");
     expect(body.messages[0].content).toContain('For the "strongerHint" field only');
     expect(
       body.response_format.json_schema.schema.properties.selected.properties
