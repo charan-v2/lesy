@@ -635,6 +635,9 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     expect(body.messages[0].content).toContain("never give the whole sentence translation in either hint");
     expect(body.messages[0].content).toContain("one to three");
     expect(body.messages[0].content).toContain("no numbered steps");
+    expect(body.messages[0].content).toContain("the prefix is separated");
+    expect(body.messages[0].content).toContain("not position");
+    expect(body.messages[0].content).toContain("do not give its English gloss yet");
     expect(body.messages[0].content).toContain('For the "strongerHint" field only');
     expect(
       body.response_format.json_schema.schema.properties.selected.properties
