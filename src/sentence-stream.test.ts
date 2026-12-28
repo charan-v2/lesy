@@ -628,7 +628,11 @@ describe("AI-36 · Selected-sentence NDJSON streaming", () => {
     expect(body.messages[0].content).toContain(
       "Analyze only the supplied selectedSentence",
     );
-    expect(body.messages[0].content).toContain("First give an actionable attention cue");
+    // AI-39: a cue must address a concrete reading obstacle, not merely say where to look.
+    expect(body.messages[0].content).toContain("First identify the likely comprehension obstacle");
+    expect(body.messages[0].content).toContain("add new information about the same obstacle");
+    expect(body.messages[0].content).toContain("Do not merely tell the learner to look at a word");
+    expect(body.messages[0].content).toContain("never give the whole sentence translation in either hint");
     expect(body.messages[0].content).toContain("one to three");
     expect(body.messages[0].content).toContain("concise English example");
     expect(

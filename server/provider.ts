@@ -197,12 +197,12 @@ const sentenceItemWire = z.strictObject({
   hint: z
     .string()
     .describe(
-      "First brief English hint; quote exact German words from this sentence and guide without giving the translation.",
+      "First brief English hint; quote exact German, identify the concrete reading obstacle and show how the parts relate without giving the whole translation.",
     ),
   strongerHint: z
     .string()
     .describe(
-      "Second brief English hint; quote exact German words and explain their real grammar or comprehension role in this sentence.",
+      "Second brief English hint; quote exact German, add a new contextual meaning or reusable language rule that resolves the same obstacle without giving the whole translation.",
     ),
   terms: z.array(candidateTerm).max(3),
 });
@@ -578,7 +578,9 @@ Use paragraph only as context. Analyze only the supplied selectedSentence and op
 Candidate keys: word w=id, f=form, e=entries; entry i=id, l=lemma, p=part of speech, g=gender, pl=plural, s=senses; sense i=id, g=English gloss. Copy exact entry and sense IDs.
 For each supplied sentence, translate the complete sentence into natural English, preserving who did what, when and where; never put a word gloss there.
 Choose one to three useful terms ONLY from that sentence's dictionary candidates. Prioritize ambiguous senses and genuine separable verbs or idioms over obvious words; omit standalone filler unless the selected word is being explained. Return exact entryId and senseId values and only global paragraph word IDs in that sentence. Never invent dictionary data. For a phrase, use its exact supplied candidate and explain it as a whole. Include a noun's definite article when supplied; give a separable verb one infinitive with its finite and detached parts, never an auxiliary partner.
-Only the selectedSentence answer may contain focus, and only when selectedWord is supplied. Keep the German paraphrase short and do not restate the English gloss or a hint. Give two short progressive English hints (each nonempty, under 250 characters). Use plain prose or Unicode arrows, never HTML, angle brackets or control characters. Each hint must quote exact German from that answer's sentence. First give an actionable attention cue without translating (e.g. "Look at ‘rief’ and the final word ‘an’"). Second explain the quoted phrase’s real role in context in one sentence, with a concise English example only if useful. Never use generic story advice. Past auxiliary + participle indicates an earlier event (past perfect); do not call it Perfekt.`;
+Only the selectedSentence answer may contain focus, and only when selectedWord is supplied. Keep the German paraphrase short and do not restate the English gloss or a hint. Give two short progressive English hints (each nonempty, under 250 characters). Use plain prose or Unicode arrows, never HTML, angle brackets or control characters. Each hint must quote exact German from that answer's sentence. First identify the likely comprehension obstacle for an A2–early B1 reader. Quote the relevant German and show the relationship: join separated verb parts, locate subject/object/recipient, identify a connector, time order, negation, fixed expression, or disambiguate a sense. Do not merely tell the learner to look at a word. The first hint should help the learner work it out, not solve the whole sentence.
+Second, add new information about the same obstacle: explain the meaning in context or a transferable language pattern in plain English, with a concise English example only if useful. A partial word or phrase gloss is OK; never give the whole sentence translation in either hint. No story guesses, filler, circular or repeated hints. For simple sentences keep both hints minimal and accurate rather than inventing complexity. Do not call a fixed expression such as sich auf den Weg machen a separable verb; preserve the reflexive pronoun or negation if it changes meaning. Use grammatical labels only if helpful and certain; past auxiliary + participle marks an earlier event (past perfect), not Perfekt.
+Examples, not input: "Mia rief ihre Oma an." First: "Read ‘rief’ and ‘an’ together as one verb; ‘an’ is not a separate action." Second: "The verb is ‘anrufen’, meaning to call someone by phone. Its past form separates into ‘rief … an’." "Den Schlüssel gab sie ihrem Nachbarn." First: "‘Den Schlüssel’ has the object form despite coming first. Find who is doing the action." Second: "‘sie’ is the subject; ‘ihrem Nachbarn’ marks the recipient. German word order can place an object first."`;
 
 const isJsonWs = (ch: string) =>
   ch === " " || ch === "\t" || ch === "\r" || ch === "\n";

@@ -27,3 +27,51 @@ This is one live case using a dedicated test login. Friend email OTP, private EP
 ## Guest review
 
 Use the original passage in tests/ai.spec.ts (AI-28). Verify English hints quote *aufgehört hatte* without translating the paragraph. The rain stopped before the later events. If named, the tense is Plusquamperfekt. *Wartete* should give *warten*, verb, *to wait*, without a circular definition. The idiom *die Daumen drücken* and separated *stieg … ein* are useful. Standalone *der* and *in* belong only in direct lookups. Translation must retain both sentences. This rubric requires human judgment. Fixtures test presentation, not generation quality.
+
+## AI-39 · V0 teaching-quality reference set
+
+Original sentences written for Lesy, independent of user books. These are review targets, not provider outputs or a formal placement test. When comparing prompt versions use the same provider, exact sentence, same local context and dictionary candidates. Prefer short examples, and score each answer independently of the prompt label where practical.
+
+For each **sentence** score four binary checks:
+1. **Accurate**: the selected relationship and its meaning are linguistically correct, including tense, negation, roles and idioms; no invented information.
+2. **Grounded/actionable**: the first hint quotes the useful German and tells the reader how to interpret it, not just where to look. It targets the likely blocker for an A2–B1 reader.
+3. **Progressive**: the second adds a clear, reusable explanation or partial meaning of that same obstacle rather than restating or merely paraphrasing the first clue.
+4. **No spoiler**: neither hint gives the complete sentence translation or speculative literary conclusions; Translation is natural and complete.
+
+Record chosen obstacle, two hints, translation and scores for original evaluation text only (no private paragraphs). Any accuracy error or full-translation leak is a release blocker; a target of >=90% across all four checks on this set is a provisional quality gate, not evidence that actual learners improve. If the budget or time prevents running the full set, record the subset and leave the full quality gate unverified. Do not retry failed paid lookups or change the shared ceiling. Use no paid calls from automated tests.
+
+| ID | Original sentence | Evidence / likely blocker |
+|---|---|---|
+| 01 | Er stieg in den Zug ein. | stieg + ein → einsteigen, getting onto a vehicle; not stieg = rose. |
+| 02 | Der Preis stieg um ein Prozent. | stieg = rose; ein belongs to Prozent, not a verb particle. |
+| 03 | Sie rief ihre Schwester an. | rief + an → anrufen, called by phone; past finite form. |
+| 04 | Am Morgen ist er früh aufgestanden. | ist + aufgestanden forms Perfekt; finished past action. |
+| 05 | Als sie ankam, hatte er schon gegessen. | hatte gegessen occurred earlier than ankam; past perfect. |
+| 06 | Obwohl es regnete, machte sie sich auf den Weg. | obwohl signals contrast; sich auf den Weg machen = set off. |
+| 07 | Er blieb zu Hause, weil er sich nicht wohlfühlte. | weil introduces reason; nicht negates feeling well. |
+| 08 | Den Schlüssel gab sie ihrem Nachbarn. | Den Schlüssel object despite first position; sie subject; ihrem Nachbarn recipient. |
+| 09 | Er hat ihr das Buch zurückgegeben. | ihr recipient, das Buch object; zurückgeben = give back. |
+| 10 | Ich habe mich an seinen Namen erinnert. | sich an etwas erinnern = remember, not remind; reflexive. |
+| 11 | Auf der Bank saß ein alter Mann. | Bank = bench from sitzen; auf der Bank location, not direction. |
+| 12 | Morgen geht sie zur Bank, um Geld abzuheben. | Bank = financial institution; um … zu purpose; abheben = withdraw. |
+| 13 | Sie nahm ihren Mut zusammen und klopfte an die Tür. | Mut zusammennehmen = gather courage; not literal taking. |
+| 14 | Ich drücke dir für morgen die Daumen. | idiom die Daumen drücken = wish luck, dir recipient. |
+| 15 | Das Fenster ließ sich nicht öffnen. | ließ sich + infinitive expresses could/couldn't be done; negation. |
+| 16 | Seit zwei Wochen wartet er auf eine Antwort. | seit + present = still ongoing; warten auf = wait for. |
+| 17 | Er musste nicht arbeiten, aber er durfte auch nicht bleiben. | musste nicht = didn't have to; durfte nicht = wasn't allowed. |
+| 18 | Der Kaffee war zu heiß, um ihn sofort zu trinken. | zu … um … zu = too … to; ihn refers to Kaffee. |
+| 19 | Das Kind, dem sie half, lächelte. | dem refers to Kind; helfen takes dative; main verb lächelte. |
+| 20 | Dann öffnete Lina die Tür. | Dann sets time and verb appears before subject; keep concise, don't invent motive. |
+
+For a live batch, put two sentences in one original paragraph and select the later sentence first; inspect both sets of hints and translations, lookup debit, cache, dictionary and stream timings. Retain the existing release gate and distinguish live from offline evidence. V0 stays account-free; no diagnostic or personalized profile.
+
+### Baseline observation · 2026-12-28 · staging `6daa17c`
+
+Original two-sentence imported EPUB, cases 06 and 05. Selected 05 first, then 06 from the same cached batch. Actual allowance 30 → 29 once, both translations accurate. First hint visible by 12.6 s and terminal result confirmed by 20.1 s from initial gesture (browser overhead included); aggregate ledger increased by 787 micros. No retry.
+
+| Case | Observed hint pair | Review (accurate / actionable / progressive / no spoiler) |
+|---|---|---|
+| 05 | “Look at ‘hatte’ and the past participle ‘gegessen’. → The action of eating was completed before she arrived.” / “‘hatte gegessen’ means he finished eating earlier. → Past perfect shows one past event before another: ‘He had eaten’ before ‘she arrived’.” | 1 / 1 / 0 / 0. First nearly gives the translation; second mostly repeats it. |
+| 06 | “Look at ‘machte’ and ‘auf den Weg’. → Together they mean ‘set out’ or ‘set off’.” / “‘machte sich auf den Weg’ is a separable verb phrase meaning to begin a journey. → Like ‘set out’ in English, it describes starting to go somewhere.” | 0 / 0 / 0 / 1. First omits the reflexive part; second wrongly calls the idiom a separable verb and repeats the meaning. |
+
+This two-case baseline is 3/8 provisional checks. The actual user-reported problem is reproduced on original text; the candidate needs a fresh matching live run and a broader sample before publication.

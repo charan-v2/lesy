@@ -24,3 +24,9 @@ The [Library and reading journeys](DESIGN.md#library-and-reading-journeys) cover
 - [x] Stream the selected answer first, reuse the same complete batch across both covered sentences, free dictionary vocabulary, tabs and reload, and debit one lookup only on validated completion.
 - [x] Compact the candidate prompt without weakening dictionary validation or the provider privacy/budget safeguards. Cover malformed, missing, reordered or duplicate events, consent withdrawal, delayed neighbor selection, and outside-batch explicit requests with synthetic regressions.
 - [ ] Verify live staging on fresh original text, measure time to first answer and terminal completion, and confirm the same lookup covers its neighbor. Do not claim improved latency without measurement; production promotion requires review.
+
+## V0 · Release readiness (scope freeze)
+
+- [ ] AI-39: improve concrete, progressively helpful A2–B1 hints and evaluate on original cases without requiring personalization.
+- [ ] Run typecheck, unit, build, phone-width browser suite; confirm staging commit and fresh live sentence batch and dictionary flow, with human-reviewed hint quality and exact quota/caching evidence.
+- [ ] Confirm known limitations and remaining evaluation/device coverage before promotion. Hold production for release review. No new learning diagnostic, learner scores, login or quizzes.
