@@ -5,6 +5,10 @@
     },
     "api/help.ts": {
       "includeFiles": "data/dictionary/**"
+    },
+    "api/qa.ts": {
+      "includeFiles": "data/dictionary/**",
+      "maxDuration": 60
     }
   }
 }
